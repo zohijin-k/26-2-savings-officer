@@ -313,6 +313,9 @@ def test_deletion_leftover_is_matched_to_its_row_across_unicode_forms(client):
     assert record["original"] != os.path.relpath(original, common.STORAGE.parent)
     assert upload_journal.recover(common.STORAGE) == {"deletion_rolled_back_file_restored": 1}
     assert not staged.exists() and len([p for p in original.parent.iterdir()]) == 1
+    # 이름을 바이트 그대로 다루는 파일 시스템(Linux)에서도 행에 저장된 표기 그대로 되돌아와야 한다(항목의 표기가 아니라).
+    assert [p.name for p in original.parent.iterdir()] == [original.name] or os.path.exists(original)
+    assert upload_journal.recover(common.STORAGE) == {}             # 행이 가리키는 파일이 있다: 더 보고할 것이 없다
 
 
 def test_deletion_leftover_of_a_live_process_or_a_submitted_application_or_another_database_is_kept(client, tmp_path, monkeypatch):

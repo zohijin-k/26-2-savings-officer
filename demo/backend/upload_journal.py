@@ -302,11 +302,15 @@ def _recover_delete(storage: Path, entry: Path, record: dict, apply: bool) -> st
     if staged.is_symlink() or not staged.is_file():
         return "kept_for_audit"
     paths = _row_paths(application.id)
-    if any(_same(record["original"], stored) for stored in paths):
-        if original.exists():
+    stored = next((value for value in paths if _same(record["original"], value)), None)
+    if stored is not None:
+        # 되돌릴 이름은 항목의 표기가 아니라 **행에 저장된 경로 그대로**다. 이름을 바이트 그대로 다루는 파일 시스템(Linux)에서는
+        # 유니코드 정규형만 달라도 다른 파일이라, 항목의 표기로 되돌리면 행이 가리키는 경로에는 여전히 파일이 없다.
+        target = _inside(storage, stored, 4)
+        if target is None or target.parent != staged.parent or target.exists() or original.exists():
             return "kept_for_audit"
         if apply:  # 행 삭제가 커밋되기 전에 죽었다: 행은 남았고 파일만 이름이 바뀌어 있다
-            staged.rename(original)
+            staged.rename(target)
             entry.unlink(missing_ok=True)
         return "deletion_rolled_back_file_restored"
     prefix = unicodedata.normalize("NFC", str(Path(record["original"]).parent).replace("\\", "/")).rstrip("/") + "/"

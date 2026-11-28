@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import select
 from engine_v2.pipeline.privacy import mask_data
 
-from ..ocr.base import without_open_error_text
+from ..ocr.base import without_open_error_text, without_storage_paths
 from ..models import transactional_write
 from ..review_revision import update_review, require_revision, MAX_EXPECTED_REVISION
 from pydantic import StrictInt
@@ -668,6 +668,9 @@ def _document_view(d: Document, labels: dict[str, str]) -> dict[str, Any]:
     ocr = mask_data(d.ocr_json or {})
     # 11-28 이전에 저장된 '열 수 없는 파일' 사유에는 서버 저장 경로가 들어 있다: 응답에서는 뺀다.
     ocr["fields"] = without_open_error_text(ocr.get("fields") or {})
+    # 그 밖의 저장 값(대체 사유·판독값·판정 사유)도 경로로 보이는 토막은 가려서 내보낸다(과거 행에 대한 두 번째 방어).
+    ocr = without_storage_paths(ocr)
+    stored_findings = without_storage_paths(mask_data(d.findings_json or []))
     file_name = d.file_path.replace("\\", "/").rsplit("/", 1)[-1]
     return {
         "document_id": d.id,
@@ -677,9 +680,9 @@ def _document_view(d: Document, labels: dict[str, str]) -> dict[str, Any]:
         "detected_doc_type": d.doc_type,
         "classification_evidence": ocr.get("classification_evidence", ""),
         "status": d.stage1_status,
-        "findings": [readable_reason(f) for f in mask_data(d.findings_json or [])],
+        "findings": [readable_reason(f) for f in stored_findings],
         # 담당자 화면용 분류·제목·설명(review_reasons, 응답 시점). findings는 기존 응답 그대로 둔다.
-        "finding_views": annotate_findings([readable_reason(f) for f in mask_data(d.findings_json or [])],
+        "finding_views": annotate_findings([readable_reason(f) for f in stored_findings],
                                            ocr.get("fields") or {}),
         "file_url": f"/api/files/{d.id}",
         "file_name": file_name,

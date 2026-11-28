@@ -1003,6 +1003,9 @@ def workload_message(code: str) -> str:
         "DOCUMENT_PIXELS": (f"문서의 쪽 그림 합계가 {limits.MAX_DOCUMENT_PIXELS / 100_000_000:g}억 화소를 넘어 "
                             "자동으로 읽지 않았습니다."),
         "SECONDS": f"자동 판독이 {limits.MAX_OCR_SECONDS}초 안에 끝나지 않아 중단했습니다.",
+        # 11-28 실행 격리: 작업 프로세스를 서버가 종료시켰거나(시한), 작업 프로세스가 비정상 종료한 문서.
+        "READ_TIMEOUT": "자동 판독이 제한 시간 안에 끝나지 않아 중단했습니다.",
+        "READ_FAILED": "자동 판독 작업이 비정상적으로 끝나 문서를 읽지 못했습니다.",
     }.get(code, "자동 판독 작업량 한도를 넘어 자동으로 읽지 않았습니다.")
     return f"{reason} 일부만 읽은 결과는 쓰지 않으며 담당자가 원본 전체를 확인합니다."
 

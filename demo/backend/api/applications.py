@@ -193,6 +193,26 @@ def _require_draft(app: Application) -> None:
         raise HTTPException(409, "제출한 신청서는 수정할 수 없습니다.")
 
 
+def applicant_identity(identity: dict[str, Any] | None) -> dict[str, Any]:
+    """신청자 응답용 본인인증 정보. 서약 서명의 저장 위치(`storage/signatures/…`)는 내보내지 않는다 (11-28).
+
+    `pledge_signature_path` 키는 남기되 값은 저장 폴더·파일 이름 대신 형식만 알 수 있는 이름(`identity-pledge.<확장자>`)이다.
+    저장된 값(DB)은 그대로이고, 서버 안에서 파일을 찾는 코드는 저장된 값을 직접 읽는다.
+    """
+    data = dict(identity or {})
+    stored = data.get("pledge_signature_path")
+    if isinstance(stored, str):
+        data["pledge_signature_path"] = "identity-pledge" + Path(stored.replace("\\", "/")).suffix.lower()
+    return data
+
+
+def applicant_view(app: Application) -> dict[str, Any]:
+    """신청자에게 돌려주는 신청 건. 접근 토큰 해시·서식 보관 경로는 빼고, 본인인증 정보는 `applicant_identity`로 낸다."""
+    data = app.model_dump(exclude={"applicant_access_hash", "written_forms_archive_path", "written_forms_archive_count"})
+    data["identity_json"] = applicant_identity(app.identity_json)
+    return data
+
+
 @router.post("")
 @transactional_write
 def create(body: CreateRequest, response: Response, request: Request) -> dict[str, Any]:
@@ -217,13 +237,13 @@ def create(body: CreateRequest, response: Response, request: Request) -> dict[st
         secure=request.url.scheme == "https",
         samesite="lax",
     )
-    return app.model_dump(exclude={"applicant_access_hash", "written_forms_archive_path", "written_forms_archive_count"})
+    return applicant_view(app)
 
 
 @router.get("/{application_id}")
 def read(application_id: int) -> dict[str, Any]:
     app = _load(application_id)
-    return app.model_dump(exclude={"applicant_access_hash", "written_forms_archive_path", "written_forms_archive_count"})
+    return applicant_view(app)
 
 
 @router.patch("/{application_id}")
@@ -266,7 +286,7 @@ def patch(application_id: int, body: PatchRequest) -> dict[str, Any]:
         s.add(app)
         s.commit()
         s.refresh(app)
-        return app.model_dump(exclude={"applicant_access_hash", "written_forms_archive_path", "written_forms_archive_count"})
+        return applicant_view(app)
 
 
 @router.post("/{application_id}/identity")
@@ -322,7 +342,7 @@ def verify_identity(application_id: int, body: IdentityRequest) -> dict[str, Any
         s.add(app)
         s.commit()
         s.refresh(app)
-        return {"identity": app.identity_json, "form1": app.form1_json}
+        return {"identity": applicant_identity(app.identity_json), "form1": app.form1_json}
 
 
 @router.post("/{application_id}/self-check")

@@ -34,6 +34,14 @@ MAX_DOCUMENT_PIXELS = 270_000_000
 MAX_OCR_SECONDS = 180
 
 
+#: 문서 한 건의 판독 전체(`demo.backend.ocr.read_document` 한 번)를 격리된 작업 프로세스에서 돌릴 때의 강제 시한(초).
+#: 넘기면 서버가 작업 프로세스를 종료하고 그 문서를 '읽지 못함 → 담당자 확인'으로 돌려준다(demo.backend.ocr_gate).
+#: MAX_OCR_SECONDS는 판독이 쪽 사이에서 스스로 확인하는 한도라서, 한 쪽의 C 호출(렌더링 등)이 끝나지 않으면 걸리지 않는다.
+#: 이 값은 그 한도를 바꾸지 않는 바깥 안전망이다: 문서 한 건은 쪽 판독을 두 번까지 한다(본문 그림 판독 + 렌더링 다시 읽기,
+#: 각각 MAX_OCR_SECONDS 안). 한도 안의 정상 문서를 끊지 않도록 그 두 배에 마지막 쪽을 끝낼 여유 30초를 더했다.
+MAX_READ_WALL_SECONDS = 2 * MAX_OCR_SECONDS + 30
+
+
 class OcrWorkloadExceeded(Exception):
     """자동 판독 작업량 한도 초과 (code: PAGES | PAGE_PIXELS | DOCUMENT_PIXELS | SECONDS).
 

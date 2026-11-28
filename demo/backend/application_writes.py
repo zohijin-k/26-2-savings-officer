@@ -9,6 +9,7 @@ database row lock when deploying to a remote database.
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from functools import wraps
@@ -22,6 +23,8 @@ import time
 from . import models
 
 _held = ContextVar("application_write_locks", default=frozenset())
+#: 신청 쓰기 잠금을 기다리는 비동기 요청의 줄(이 프로세스, 잠금 키별, 도착 순서). 이벤트 루프 스레드에서만 만진다.
+_waiting: dict = {}
 
 if os.name == "nt":
     import msvcrt
@@ -129,12 +132,21 @@ async def application_write_async(application_id: int):
         return
     fd = _open(key)
     token = None
+    # 11-28: 이 프로세스 안에서는 도착한 순서대로 잠금을 받는다. 전에는 기다리는 요청들이 각자 10ms마다 잠금을 시도해
+    # 먼저 시도한 쪽이 받았다 — 같은 신청에 두 요청이 함께 기다리면 나중에 온 요청이 먼저 처리되고 먼저 온 요청이 그 뒤에
+    # 덮어쓸 수 있었다. 여러 서버 프로세스 사이의 순서는 여전히 OS 파일 잠금이 정한다(도착 순서 보장 없음).
+    queue = _waiting.setdefault(key, deque())
+    turn = object()
+    queue.append(turn)
     try:
-        while not _try_lock(fd):
-            await asyncio.sleep(0.01)
+        while queue[0] is not turn or not _try_lock(fd):
+            await asyncio.sleep(.01)
         token = _held.set(_held.get() | {key})
         yield
     finally:
+        queue.remove(turn)
+        if not queue:
+            _waiting.pop(key, None)
         if token is not None:
             _held.reset(token)
             _unlock(fd)

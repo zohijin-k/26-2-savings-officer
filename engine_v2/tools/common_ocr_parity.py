@@ -39,6 +39,8 @@ COMMON_GLOBS = (
     'demo/backend/ocr/jbai.py',
     'demo/backend/ocr/upstage.py',
     'demo/backend/ocr_gate.py',  # 11-28: 판독 실행 게이트(작업 스레드·동시 1건·대기 상한)도 두 백엔드가 같아야 한다
+    'demo/backend/ocr_worker.py',  # 11-28: 격리된 판독 작업 프로세스(취소·강제 시한·부모 종료 감시)
+    'demo/backend/upload_journal.py',  # 11-28: 판독 중 강제 종료가 남긴 업로드 잔여물의 저널·복구(실행 격리와 한 쌍)
 )
 
 #: Mixed files: every top-level block is common except the business-specific ones named here.

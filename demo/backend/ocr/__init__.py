@@ -30,6 +30,80 @@ from .upstage import UpstageOcr
 CHAIN: list[OcrAdapter] = [FixtureOcr(), JbaiOcr(), LocalOcr(), PdfTextOcr(), UpstageOcr()]
 
 
+#: 격리된 판독이 결과 없이 끝난 문서의 사유 코드(ocr_gate.ReadStopped.code). 결과의 fallback_reason에
+#: ``RESOURCE_LIMIT:<코드>``로 남는다 — 작업량 한도로 읽지 않은 문서와 같은 '읽지 않음' 표시(limits.NOT_READ_MARK)라서
+#: '읽어 보았으나 못 읽음'을 전제로 한 판정(원본 해상도 미달 등)이 적용되지 않는다.
+STOPPED_READ_CODES = ("READ_TIMEOUT", "READ_FAILED")
+#: 판독에 덧붙이는 파일 검사(동의서 표시·서명 확인 등) 하나의 강제 시한(초). 쪽 하나를 그려 견주는 작업이다.
+FILE_CHECK_SECONDS = 60
+
+
+def unread_result(code: str) -> OcrResult:
+    """자동 판독이 중단된 문서의 담당자 확인 결과. **파일을 열지 않는다.**
+
+    작업량 한도를 넘은 문서(localocr._workload_review_result)와 같은 모양이다: 서류 종류 미판별·신뢰도 0·`판독실패` 문구.
+    파일 근거(원본 그림 크기·해상도 등급)는 붙이지 않는다 — 시스템이 끝까지 읽지 못한 문서에 화질 미달 같은 판정이
+    붙지 않게, 그리고 결과가 '근거를 구하는 데 성공했는지'에 따라 달라지지 않게 한다. 항상 담당자 확인이다.
+    """
+    from .localocr import workload_message
+
+    code = code if code in STOPPED_READ_CODES else "READ_FAILED"
+    return OcrResult(
+        detected_doc_type=None,
+        confidence=0.0,
+        image_quality=1.0,  # 판독을 하지 않았을 뿐 화질 측정이 아니다.
+        fields={"판독실패": workload_message(code)},
+        tier="none",
+        engine="none",
+        fallback_reason=f"RESOURCE_LIMIT:{code}",
+    )
+
+
+def _read_wall_seconds() -> float:
+    """문서 한 건의 판독 전체에 주는 강제 시한(초): 판독 자체의 한도 + 외부 OCR 계층(전북AI)이 켜져 있으면 그 응답 대기분."""
+    import os
+
+    from engine_v2.pipeline.limits import MAX_READ_WALL_SECONDS
+    from . import jbai
+
+    remote = 3 * (jbai._timeout() + jbai.MAX_RETRY_WAIT_SEC) if os.environ.get(jbai.KEY_ENV) else 0
+    return MAX_READ_WALL_SECONDS + remote
+
+
+def isolated_reader(reader):
+    """``reader(file_path, expected)``를 판독 실행 게이트의 격리 경계 안에서 부르는 판독기를 돌려준다 (11-28).
+
+    서버가 격리를 켰으면(`ocr_gate.start_isolation`) 작업 프로세스에서, 아니면 부른 자리에서 그대로 돈다(결과는 같다).
+    작업 프로세스를 시한 초과로 종료시켰거나 그 프로세스가 죽었으면 예외 대신 '읽지 못함 → 담당자 확인' 결과를 돌려준다
+    (일부만 읽은 결과도, 읽지 않은 내용에 근거한 부적합도 없다). 요청 취소로 중단한 판독은 결과가 없다
+    (`ocr_gate.ReadCancelled`가 그대로 난다 — 그 업로드는 저장하지 않는다).
+    """
+    from .. import ocr_gate
+
+    def read(file_path: str, expected: DocType | None = None) -> OcrResult:
+        try:
+            return ocr_gate.run_isolated(reader, file_path, expected, seconds=_read_wall_seconds())
+        except ocr_gate.ReadStopped as stopped:
+            return unread_result(stopped.code)
+
+    return read
+
+
+def isolated_file_check(check, file_path: str, unknown: dict) -> dict:
+    """판독 결과에 덧붙이는 파일 검사 ``check(file_path) -> dict``를 격리 경계 안에서 부른다 (11-28).
+
+    올린 파일을 열어 그리는 검사(행정정보 동의서 스캔의 표시·서명 확인)도 서버 프로세스에서 돌리지 않는다. 격리가 꺼져
+    있으면 그 자리에서 부른다. 시한 초과·작업 프로세스 종료·검사 오류면 ``unknown``(확인하지 못했다는 관측값)을 돌려준다 —
+    그 값은 담당자 확인으로 이어진다. 요청 취소는 `ocr_gate.ReadCancelled`가 그대로 난다.
+    """
+    from .. import ocr_gate
+
+    try:
+        return ocr_gate.run_isolated(check, file_path, seconds=FILE_CHECK_SECONDS)
+    except (ocr_gate.ReadStopped, ocr_gate.ReadError):
+        return dict(unknown)
+
+
 def read_document(file_path: str, expected: DocType | None = None) -> OcrResult:
     """서류 한 건을 판독한다. 예외를 밖으로 내보내지 않는다."""
     started = time.perf_counter()
@@ -114,6 +188,8 @@ __all__ = [
     "OcrAdapter",
     "OcrResult",
     "fixture_keys",
+    "isolated_file_check",
+    "isolated_reader",
     "read_document",
     "split_pdf_pages",
 ]

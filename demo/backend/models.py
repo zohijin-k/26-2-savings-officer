@@ -24,8 +24,11 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Field, Session, SQLModel, create_engine
 
 DB_PATH = Path(__file__).resolve().parents[1] / "demo.db"
-engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
+#: hide_parameters (11-28): DB 오류 문장·로그에 SQL 인자(저장 경로, 판독값, 신청서 입력값)를 싣지 않는다.
+engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False}, hide_parameters=True)
 SQLITE_BUSY_TIMEOUT_MS = 5000
+#: 비동기 쓰기 예약(대기 시한 0)의 COMMIT이 다른 연결의 읽기가 끝나기를 기다리는 최대 시간. 이벤트 루프에서 기다리므로 짧게 둔다.
+SQLITE_COMMIT_WAIT_MS = 1000
 _session_bind = ContextVar("demo_session_bind", default=None)
 _file_backups = ContextVar("demo_transaction_file_backups", default=None)
 _staged_deletes = ContextVar("demo_transaction_staged_deletes", default=None)
@@ -389,6 +392,11 @@ def session_transaction(*, join_existing: bool = False, busy_timeout_ms: int | N
             delete_token = _staged_deletes.set(staged_deletes)
             try:
                 yield connection
+                if timeout < SQLITE_COMMIT_WAIT_MS:
+                    # 11-28: 쓰기 예약을 '기다리지 않고'(0) 잡는 비동기 경로도 COMMIT만은 잠깐 기다린다. 0인 채로 커밋하면
+                    # 그 순간 다른 연결이 읽고 있기만 해도(상태 조회·목록 조회의 읽기 잠금, 보통 수 ms) 커밋이 곧바로
+                    # 실패해, 판독까지 마친 업로드가 503으로 버려졌다. 거래 본문은 전처럼 0이다(이벤트 루프를 붙잡지 않는다).
+                    connection.exec_driver_sql(f"PRAGMA busy_timeout={int(SQLITE_COMMIT_WAIT_MS)}")
                 connection.commit()
             except BaseException:
                 # Restore while the writer is still reserved: releasing it first

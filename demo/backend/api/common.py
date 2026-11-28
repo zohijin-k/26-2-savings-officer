@@ -231,10 +231,13 @@ def document_dict(d: Document) -> dict[str, Any]:
     if any(isinstance(finding, dict) and finding.get("code") == "IDENTITY_MISMATCH"
            for finding in (d.findings_json or [])):
         visible_fields.difference_update({"성명", "생년월일"})
-    return mask_data({
+    from ..ocr.base import without_storage_paths
+
+    # 11-28: 신청자에게 나가는 저장 값도 서버 저장 경로로 보이는 토막은 가린다(과거 행에 대한 방어, 값이 깨끗하면 그대로다).
+    return without_storage_paths(mask_data({
         "document_id": d.id,
         "slot_key": d.slot_key,
-        "file_name": Path(d.file_path).name,
+        "file_name": Path(d.file_path.replace("\\", "/")).name,
         "file_format": d.file_format,
         # 신청자가 자기 서류를 다시 열어 보는 주소. 담당자 뷰어와 같은 인라인 스트리밍이다.
         "file_url": f"/api/files/{d.id}",
@@ -253,7 +256,7 @@ def document_dict(d: Document) -> dict[str, Any]:
         # 판독 계층·엔진·대체 사유는 담당자 화면에만 싣는다 (계층 이름이 곧 외부 엔진 이름이다).
         "page_index": d.page_index,
         "uploaded_at": d.uploaded_at.isoformat(timespec="seconds"),
-    })
+    }))
 
 
 def document_fact(d: Document) -> dict[str, Any]:

@@ -49,6 +49,8 @@ desktop.ini
 *.pdf
 # ---- 데모 사이트 런타임 산출물 (업로드 원본 / SQLite) ----
 demo/storage/
+# 업로드 저널(진행 중인 업로드의 운영 상태, demo/backend/upload_journal.py). 신청 자료가 아니다.
+demo/storage.upload-journal/
 demo/**/*.db
 demo/fixtures/samples/
 # 서식 PDF 내보내기 템플릿(P7)은 원본 시행지침에서 서식 쪽만 잘라낸 것이라

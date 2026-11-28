@@ -53,6 +53,10 @@ def _consent_refusal_certain(ocr: OcrResult, result: CheckResult) -> bool:
     return quality_ok and ocr.fields.get("동의표시판독") == "확실"
 
 
+#: 동의서 스캔 검사를 하지 못했을 때의 관측값(검사 함수가 스스로 실패했을 때 돌려주는 값과 같다).
+CONSENT_SCAN_UNKNOWN = {"동의여부": "확인필요", "서명잉크확인": "확인필요", "동의표시판독": "불확실"}
+
+
 def assess_upload(
     path: Path,
     req: DocRequirement,
@@ -73,9 +77,12 @@ def assess_upload(
     if identity_from_ocr is not None:
         identity = identity_from_ocr(ocr)
     if req.slot_key == "admin_info_consent" and paper_admin_consent and ocr.detected_doc_type is DocType.ADMIN_INFO_CONSENT:
+        from .ocr import isolated_file_check
         from .ocr.admin_consent_scan import inspect_admin_consent_scan
 
-        observations = inspect_admin_consent_scan(str(path))
+        # 11-28: 올린 파일을 열어 그리는 검사다. 판독과 같이 격리된 작업 프로세스에서 돌린다(서버가 켰을 때). 중단·오류면
+        # '확인하지 못함' 관측값 → 아래에서 담당자 확인이 된다.
+        observations = isolated_file_check(inspect_admin_consent_scan, str(path), CONSENT_SCAN_UNKNOWN)
         ocr.fields.update(observations)
         ocr.has_signature = True if observations["서명잉크확인"] == "있음" else None
     suggested_slot_label = suggested_other_slot_label(

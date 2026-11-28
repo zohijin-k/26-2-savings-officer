@@ -14,6 +14,7 @@ Tier3, 그것도 미구성이면 `confidence = 0.0` → 엔진이 NEEDS_REVIEW�
 설계 근거: .trellis/tasks/09-16-demo-site/design.md 4절
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol, runtime_checkable
@@ -128,6 +129,43 @@ def without_open_error_text(fields: dict) -> dict:
             if reason.startswith(prefix):
                 return {**fields, "판독실패": prefix[:-2] + "."}
     return fields
+
+
+#: 서버 저장 경로로 보이는 토막 (순서대로 가린다).
+_STORAGE_PATHS = (
+    # 저장소 폴더를 지나는 절대 경로: 드라이브·루트·UNC에서 시작해 `/storage/`(윈도우 `\\storage\\`)를 지나 공백 전까지.
+    # 경로 앞부분에 공백이 있어도(`/Users/My Name/…`, `C:\\Program Files\\…`) 시작부터 가린다. 인터넷 주소는 걸리지 않는다.
+    re.compile(r"""(?<![\w.:/\\])(?:[A-Za-z]:[\\/]|[/\\])[^'"\r\n]*?[/\\]storage[/\\][^\s'"]*"""),
+    # 앞에 다른 폴더가 붙은 상대 경로(`demo/storage/documents/…`).
+    re.compile(r"""(?<![\w.:/\\])(?!https?://)[^\s'"]*[/\\]storage[/\\][^\s'"]*"""),
+    # 저장소 기준 상대 경로(DB에 저장하는 모양: `storage/documents/…`, `storage/signatures/…`).
+    re.compile(r"""(?<![\w.:/\\-])storage[/\\](?:documents|signatures|forms_exports)[/\\][^\s'"]*"""),
+    # 업로드 임시 파일 이름.
+    re.compile(r"""[^\s'"]*jeonbuk-upload-[^\s'"]*"""),
+)
+STORAGE_PATH_MARK = "(저장 경로 생략)"
+
+
+def without_storage_paths(value):
+    """응답으로 내보내는 저장 값에서 서버 저장 경로로 보이는 토막을 가린다(문자열·dict·list 안쪽까지). 값의 모양은 그대로다.
+
+    지금 저장하는 값에는 경로가 없다. 이 함수는 **이미 저장된 과거 행**과 앞으로 생길지 모르는 누락에 대한 두 번째 방어다:
+    11-28 이전 행의 `판독실패`(`without_open_error_text`가 문장째 바꾼다)처럼 예외 문장이 섞여 저장된 값이 다른 키·다른
+    응답으로 나가도 경로는 나가지 않는다. 저장된 행은 고치지 않는다(응답할 때만 가린다). 경로가 없는 값은 그대로 돌려준다.
+    날짜(`2026/11/28`)·쪽 표기(`1/3`)·주소·인터넷 주소·사유 코드는 건드리지 않는다.
+    """
+    if isinstance(value, str):
+        if "storage" not in value and "jeonbuk-upload-" not in value:
+            return value
+        cleaned = value
+        for pattern in _STORAGE_PATHS:
+            cleaned = pattern.sub(STORAGE_PATH_MARK, cleaned)
+        return cleaned if cleaned != value else value
+    if isinstance(value, dict):
+        return {key: without_storage_paths(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [without_storage_paths(item) for item in value]
+    return value
 
 
 def unreadable(reason: str, *, tier: str) -> OcrResult:

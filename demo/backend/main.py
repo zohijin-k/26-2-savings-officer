@@ -10,13 +10,15 @@
 
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api import applications, criteria, documents, files, forms, officer, review, subsidy
 from .applicant_access import ApplicantAccess
-from . import ocr_gate
+from . import ocr_gate, upload_journal
+from .api import common
 from .engine_adapter import apply_runtime_overrides
 from .models import init_db
 from .ocr.localocr import preload_own
@@ -33,8 +35,15 @@ async def lifespan(app: FastAPI):
     # 엔진 config를 공고문 실제값으로 덮어쓴다. 엔진 파일은 건드리지 않는다.
     apply_runtime_overrides()
     init_db()
-    # own OCR 모델을 미리 불러 첫 업로드의 모델 로드 지연을 없앤다. 실패하면 첫 호출 때 불러온다.
-    preload_own()
+    # 11-28: 강제 종료가 남긴 업로드 잔여물을 저널 근거로 정리한다. 실패해도 기동은 막지 않는다(다음 기동이 다시 본다).
+    try:
+        upload_journal.recover(common.STORAGE)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).error("업로드 저장소 복구 실패: %s", type(exc).__name__)
+    # 11-28: 판독은 전용 작업 프로세스에서 돈다. 그 프로세스가 own OCR 모델을 미리 불러온다(첫 업로드의 로드 지연 없음).
+    # 격리를 끈 서버(OCR_READ_ISOLATION=thread)만 전처럼 이 프로세스에 모델을 불러온다.
+    if ocr_gate.start_isolation() == "thread":
+        preload_own()
     # 담당자 화면 AI 종합의견을 접수 순서대로 미리 만들어 둔다(전북AI가 켜져 있을 때만).
     worker = SummaryWorker() if worker_enabled() else None
     if worker is not None:
@@ -46,6 +55,9 @@ async def lifespan(app: FastAPI):
             worker.stop()
         # 11-28: 정리 단계. 정상 종료에서는 요청이 모두 끝난 뒤라 남은 판독이 없고, 요청이 취소된 종료에서는 남은 대기 건을 버린다.
         ocr_gate.shutdown()
+        # 작업 프로세스를 끝내고, 취소된 업로드의 정리(파일·저널 항목 삭제)가 끝나기를 잠깐 기다린다: 이 훅이 끝나면
+        # 서버 프로세스가 곧바로 종료되므로, 그 전에 끝내지 못한 정리는 다음 기동의 복구로 넘어간다.
+        await ocr_gate.close_isolation()
 
 
 app = FastAPI(
@@ -85,8 +97,12 @@ app.include_router(files.router)
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health() -> dict:
+    """프로세스가 응답하는지(status)와 서류 판독 실행 상태(ocr). 개수와 상태 이름만 싣는다(문서·경로 정보 없음).
+
+    ocr.worker: idle(대기) | reading(판독 중) | starting(모델 로딩) | down(작업 프로세스 없음) | none(격리 꺼짐).
+    """
+    return {"status": "ok", "ocr": ocr_gate.status()}
 
 
 @app.get("/api/programs")

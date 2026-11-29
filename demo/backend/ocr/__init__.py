@@ -8,7 +8,7 @@ Tier1(fixture) → Tier1.2(전북AI OCR) → Tier1.5(로컬 OCR, engine_v2) → 
 처음 3계층 설계는 .trellis/tasks/09-16-demo-site/design.md 4절(이력)이다. 지금의 계층 경계와 그 이유는
 .trellis/spec/backend/common-ocr-parity.md·resident-scan-completeness.md·text-layer-visibility.md·ocr-execution.md.
 모든 계층이 끝난 뒤 read_document가 공통으로 보는 것: 머리표만 있는 값 제거, 필수 항목 보강, 파일 근거, 주민번호 마스킹,
-글자층 글자가 화면에 보이는지(_cap_unshown_text).
+글자층 글자가 화면에 보이는지(_cap_unshown_text), 글자층 초본 판정값이 화면에 그 값으로 보이는지(_cap_text_ocr_mismatch).
 """
 
 import time
@@ -147,6 +147,45 @@ def _cap_unshown_text(result: OcrResult, file_path: str) -> None:
         result.fallback_reason = " / ".join(filter(None, [result.fallback_reason, reason]))
 
 
+def _cap_text_ocr_mismatch(result: OcrResult, file_path: str) -> None:
+    """11-30 (D10): 글자층으로 자동 적합이 될 수 있는 초본은 판정값이 화면에 그 값으로 보이는지 렌더링 OCR로 대조한다.
+
+    _cap_unshown_text 다음에 본다. 대상은 신뢰도가 아직 UNSHOWN_TEXT_CONFIDENCE_CAP보다 높고, 모든 값을 글자층에서 읽은
+    (``engine == "pdftext"`` — localocr._pages_engine) 주민등록초본 PDF다. 스캔·렌더링 OCR 판독은 보이는 그대로 읽은 값이라 대상이
+    아니다(스캔 초본은 신뢰도를 낮추지 않는 스캔 안전장치가 따로 확인필요로 보낸다 — 여기서 묶으면 확정 FAIL이 확인필요로 바뀐다).
+    판정값 자리가 다르게 보이면 ``TEXT_OCR_MISMATCH:<종류,…>``, 대조를 끝내지 못하면 ``TEXT_OCR_UNCHECKED:<코드>`` — 둘 다 판독값은
+    그대로 두고 신뢰도만 묶는다(담당자 확인). FAIL을 만들지 않는다. OCR 모델이 없는 서버는 대조할 수 없어 글자층 초본이 모두 확인필요가 된다.
+    OCR 엔진을 ENGINE_V2_OCR=off로 끈 프로세스(CI 등)에서는 대조하지 않는다: 그 설정은 모든 OCR 판독을 끈 것이고, 운영 기본은 own이다
+    (모델이 없거나 엔진이 깨졌으면 오류 → UNCHECKED). 시험·측정 도구가 넘기는 가짜 경로는 보지 않는다(_cap_unshown_text와 같다).
+    시험이 own 판독기를 정해진 단어를 돌려주는 가짜로 바꿔 끼운 프로세스에서도 보지 않는다(engine_v2.pipeline.ocr._real_own_reader —
+    운영 프로세스에서는 항상 진짜 판독기다). 이 대조 자체의 시험은 _ocr_crop을 바꿔 끼운다.
+    근거·실측: localocr.text_values_not_shown, spec text-layer-visibility '렌더링 OCR 대조'.
+    """
+    from pathlib import Path
+
+    if (result.confidence <= UNSHOWN_TEXT_CONFIDENCE_CAP or result.detected_doc_type is not DocType.RESIDENT_ABSTRACT
+            or result.engine != "pdftext" or not str(file_path).lower().endswith(".pdf") or not Path(file_path).is_file()):
+        return
+
+    from engine_v2.pipeline import ocr as v2ocr
+    from engine_v2.pipeline.limits import OcrWorkloadExceeded
+    from .localocr import TEXT_OCR_MISMATCH, TEXT_OCR_UNCHECKED, TextOcrUnchecked, engine_decision, text_values_not_shown
+
+    engine = engine_decision()[0]
+    if engine == "off" or (engine == "own" and not v2ocr._real_own_reader()):
+        return
+    try:
+        differ = text_values_not_shown(Path(file_path), result.fields, engine)
+        reason = f"{TEXT_OCR_MISMATCH}:{','.join(differ)}" if differ else ""
+    except (TextOcrUnchecked, OcrWorkloadExceeded) as exc:
+        reason = f"{TEXT_OCR_UNCHECKED}:{exc.code}"
+    except Exception as exc:  # noqa: BLE001 - 대조하지 못한 문서는 자동 적합으로 보내지 않는다
+        reason = f"{TEXT_OCR_UNCHECKED}:{exception_code(exc)}"
+    if reason:
+        result.confidence = min(result.confidence, UNSHOWN_TEXT_CONFIDENCE_CAP)
+        result.fallback_reason = " / ".join(filter(None, [result.fallback_reason, reason]))
+
+
 def read_document(file_path: str, expected: DocType | None = None) -> OcrResult:
     """서류 한 건을 판독한다. 예외를 밖으로 내보내지 않는다."""
     started = time.perf_counter()
@@ -198,6 +237,7 @@ def read_document(file_path: str, expected: DocType | None = None) -> OcrResult:
         result.fallback_reason = " / ".join([*fallback_reasons, result.fallback_reason])
 
     _cap_unshown_text(result, file_path)
+    _cap_text_ocr_mismatch(result, file_path)
 
     # 모든 OCR 계층이 공통으로 지난 뒤 추출값이 머리표만으로 구성됐는지 확인한다.
     from pathlib import Path

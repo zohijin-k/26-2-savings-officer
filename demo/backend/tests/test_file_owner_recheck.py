@@ -67,6 +67,7 @@ def test_reused_document_id_between_access_check_and_lookup_does_not_serve_anoth
     response = client.get(f"/api/files/{mine}")
     assert swapped, "the handler did not look the document up again"
     assert response.status_code == 403
+    assert response.headers["cache-control"] == "private, no-store"
     assert secret not in response.content
     assert mine_path != str(target.relative_to(files.STORAGE.parent))
 

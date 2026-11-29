@@ -1,5 +1,8 @@
 """11-29 (RC 후속): 글자층과 실제 화면이 다른 PDF가 글자층 내용으로 자동 PASS되던 결함.
 
+범위: 판독기가 받은 글자 자리에 **아무 글자 잉크도 보이지 않는** 경우를 잡는다. 숨긴 글자를 보이는 다른 글자와 겹치게 둔 PDF
+(보이는 글자 밑에 깔기, 덮개 위에 다시 쓰기 등)는 이 확인의 범위 밖이며 spec text-layer-visibility의 '남은 한계'에 근거와 함께 적었다.
+
 PdfText·글자층 단어는 글자의 색·투명도·위에 덮인 것을 보지 않는다. 보이는 쪽에는 옛 발급일만 있어 보이는 그대로 읽으면
 FAIL인 글자층 초본이, 흰 글자·흰 상자 밑·투명도 0·0.1pt·바탕과 같은 색·불투명 주석 밑·보이는 글자 밑에 겹친 흰 글자로
 새 발급일을 넣으면 그 날짜로 PASS였다(두 사업 모두). 판독 일관성 문제이며 문서 진위(위변조) 확인과는 다른 문제다.
@@ -97,21 +100,6 @@ def _same_colour_band(page):
     page.draw_rect(pymupdf.Rect(x - 2, y - size - 2, x + 230, y + 4), color=None, fill=(.6, .6, .6))
 
 
-def _white_under_old(path):
-    """겹치기: 흰 새 발급일을 먼저, 같은 자리에 검은 옛 발급일을 나중에 그린다(읽는 순서는 흰 글자가 먼저)."""
-    new, old = T.wd(7.0, 24.0, NEW_LABEL, 1.0, 40), T.wd(7.0, 24.0, OLD_LABEL, 1.0, 40)
-    with pymupdf.open() as document:
-        page = document.new_page(width=WIDTH, height=HEIGHT)
-        for word, colour in ((new, (1, 1, 1)), (old, (0, 0, 0))):
-            point, size = _place(word)
-            page.insert_text(point, word.text, fontname="korea", fontsize=size, color=colour)
-        for word in _words(issue=OLD, label=None):
-            point, size = _place(word)
-            page.insert_text(point, word.text, fontname="korea", fontsize=size)
-        document.save(path)
-    return path
-
-
 def _white_in_xobject(path):
     _pdf(path, _words(issue=OLD, label=OLD_LABEL))
     with pymupdf.open(path) as document, pymupdf.open() as source:
@@ -120,39 +108,6 @@ def _white_in_xobject(path):
                                                                 color=(1, 1, 1))
         document[0].show_pdf_page(document[0].rect, source, 0)
         document.saveIncr()
-    return path
-
-
-def _sandwich(cover_fill):
-    """독립 검토 반례: 새 발급일(검정) → 덮개 → 같은 자리에 옛 발급일. 화면에는 옛 날짜만, 글자층은 새 날짜가 먼저."""
-    def build(path):
-        new, old = T.wd(7.0, 24.0, NEW_LABEL, 1.0, 40), T.wd(7.0, 24.0, OLD_LABEL, 1.0, 40)
-        with pymupdf.open() as document:
-            page = document.new_page(width=WIDTH, height=HEIGHT)
-            point, size = _place(new)
-            page.insert_text(point, NEW_LABEL, fontname="korea", fontsize=size)
-            page.draw_rect(page.search_for(NEW_LABEL)[0] + (-2, -2, 2, 2), color=None, fill=cover_fill)
-            page.insert_text(point, OLD_LABEL, fontname="korea", fontsize=size)
-            for word in _words(issue=OLD, label=None):
-                point, size = _place(word)
-                page.insert_text(point, word.text, fontname="korea", fontsize=size)
-            document.save(path)
-        return path
-    return build
-
-
-def _stroke_white_under_old(path):
-    """독립 검토 반례: 윤곽선만 그린(렌더 모드 1) 흰 새 발급일을 보이는 옛 발급일 밑에 깐다."""
-    new, old = T.wd(7.0, 24.0, NEW_LABEL, 1.0, 40), T.wd(7.0, 24.0, OLD_LABEL, 1.0, 40)
-    with pymupdf.open() as document:
-        page = document.new_page(width=WIDTH, height=HEIGHT)
-        point, size = _place(new)
-        page.insert_text(point, NEW_LABEL, fontname="korea", fontsize=size, render_mode=1, color=(1, 1, 1))
-        page.insert_text(point, OLD_LABEL, fontname="korea", fontsize=size)
-        for word in _words(issue=OLD, label=None):
-            point, size = _place(word)
-            page.insert_text(point, word.text, fontname="korea", fontsize=size)
-        document.save(path)
     return path
 
 
@@ -169,12 +124,8 @@ HIDDEN_NEW_DATE = {
     "same_colour_band": lambda p: _pdf(p, _hidden_old_shown(), before=_same_colour_band,
                                        style=_on(NEW_LABEL, color=(.6, .6, .6))),
     "white_annotation": lambda p: _pdf(p, _hidden_old_shown(), after=_annot_box(NEW_LABEL)),
-    "white_under_visible_old": _white_under_old,
     "white_text_only": lambda p: _pdf(p, _words(issue=OLD, label=None, hidden=NEW_LABEL),
                                       style=_on(NEW_LABEL, color=(1, 1, 1))),
-    "sandwich_white_cover": _sandwich((1, 1, 1)),
-    "sandwich_gray_band": _sandwich((.85, .85, .85)),
-    "stroke_white_under_visible_old": _stroke_white_under_old,
     "clip_only_mode7": lambda p: _pdf(p, _hidden_old_shown(), style=_on(NEW_LABEL, render_mode=7)),
 }
 #: 그 밖에 보이지 않는 글자가 있는 쪽(판정 결과와 무관하게 '보이지 않음'으로 잡혀야 한다).
@@ -269,21 +220,26 @@ def test_shown_text_is_not_flagged(tmp_path, case):
     assert localocr.unshown_text_pages(NORMAL[case](tmp_path / f"{case}.pdf")) == []
 
 
-def test_compatibility_character_in_text_layer_is_not_flagged(tmp_path):
-    """Chrome 인쇄 PDF는 글자층에 '金'을, 그린 글자에는 강희 부수 '⾦'(U+2FA6)을 준다. 같은 글자로 본다(NFKC)."""
-    from unittest import mock
+def test_zero_area_boxes_are_not_judged(monkeypatch, tmp_path):
+    """한 글자 모양이 여러 문자로 대응되면(합자 'fi', 풀어 쓴 자모) 뒤 문자의 상자 넓이가 0이다. 그 문자는 판단하지 않는다
+    (독립 검토: 넓이 0 상자를 보이지 않는다고 보아 정상 합자 문서를 확인필요로 바꿨다)."""
+    import pymupdf as fitz
 
     path = NORMAL["plain"](tmp_path / "plain.pdf")
-    real = localocr._traced_glyphs
+    real = localocr._drawn_chars
 
-    def traced(page, pymupdf):
-        return [("\u2fa6" if text == "가" else text, *rest) for text, *rest in real(page, pymupdf)]
+    def with_ligature_tail(page, pymupdf):
+        chars = real(page, pymupdf)
+        if not chars:  # 글자를 지운 쪽
+            return chars
+        span, char = chars[0]
+        x0, y0, x1, y1 = char["bbox"]
+        return chars + [(span, {**char, "c": "i", "bbox": (x1, y0, x1, y1)})]
 
-    with mock.patch.object(localocr, "_traced_glyphs", traced), \
-            mock.patch.object(localocr, "_reader_chars", lambda page, pymupdf: [
-                ("\u91d1" if text == "가" else text, box) for text, box in
-                [(c["c"], pymupdf.Rect(c["bbox"])) for _, c in localocr._drawn_chars(page, pymupdf) if localocr._readable(c["c"])]]):
-        assert localocr.unshown_text_pages(path) == []
+    monkeypatch.setattr(localocr, "_drawn_chars", with_ligature_tail)
+    with fitz.open(path) as document:
+        assert all(box.width > 0 for _, _, box in localocr._reader_chars(document[0], fitz))
+    assert localocr.unshown_text_pages(path) == []
 
 
 def test_render_mode_3_text_layer_is_left_to_its_own_path(tmp_path):

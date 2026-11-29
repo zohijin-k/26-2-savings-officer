@@ -180,25 +180,6 @@ def _drawn_chars(page, pymupdf) -> list:
             if span["char_flags"] & _DRAWN_TEXT for char in span["chars"] if char["c"].strip()]
 
 
-def _traced_glyphs(page, pymupdf) -> list:
-    """쪽에 그린 글자(렌더 모드 3 숨은 글자층 제외, 읽을 내용이 있는 글자만): (글자, 상자, 그린 순번, 렌더 모드, 색 RGB, 투명도).
-
-    get_texttrace는 글자마다 실제 렌더 모드(0 칠하기, 1 윤곽선, 2 둘 다)와 그 모드의 색, 그린 순번(get_drawings와 같은 순번)을 준다.
-    상자·좌표는 get_text와 같다(회전 전 쪽 좌표). 쪽 가장자리에 걸친 글자도 남긴다(보이는 부분은 렌더링 비교가 판단한다).
-    """
-    glyphs = []
-    for span in page.get_texttrace():
-        if span["type"] == 3:
-            continue
-        rgb = _rgb(span["color"], span["colorspace"], pymupdf)
-        for ucs, _, _, bbox in span["chars"]:
-            text = chr(ucs) if 0 <= ucs < 0x110000 else ""
-            box = pymupdf.Rect(bbox)
-            if _readable(text):
-                glyphs.append((text, box, span["seqno"], span["type"], rgb, span["opacity"]))
-    return glyphs
-
-
 def _readable(text: str) -> bool:
     """읽을 내용이 있는 글자인가: 글자·숫자·문장부호·기호. 공백·서식·제어·결합 문자와 대응을 모르는 글자(U+FFFD — Chrome 인쇄 PDF가
     잉크 없이 남긴다)는 판독 내용이 아니므로 보지 않는다."""
@@ -207,75 +188,36 @@ def _readable(text: str) -> bool:
     return bool(text) and text != "\ufffd" and unicodedata.category(text[0])[0] in "LNPS"
 
 
-def _grid_cells(box, size: float = 16.0):
-    """상자가 걸치는 격자 칸(쪽 좌표 16pt 칸). 겹침 후보만 견주기 위한 색인이다(판정 기준이 아니다)."""
-    return [(gx, gy) for gx in range(int(box.x0 // size), int(box.x1 // size) + 1)
-            for gy in range(int(box.y0 // size), int(box.y1 // size) + 1)]
-
-
-def _same_char_key(text: str) -> str:
-    """글자층(get_text)과 그린 글자(texttrace)가 같은 글자를 호환 문자로 달리 줄 수 있다(Chrome PDF의 '金'과 강희 부수 '⾦'). NFKC로 맞춘다."""
-    import unicodedata
-
-    return unicodedata.normalize("NFKC", text)
-
-
 def _reader_chars(page, pymupdf) -> list:
-    """판독기가 받는 글자층 글자(get_text 기본 영역·클립, 칠하거나 그린 글자 — 렌더 모드 3 제외) 중 읽을 내용이 있는 것: (글자, 상자)."""
-    return [(char["c"], pymupdf.Rect(char["bbox"])) for _, char in _drawn_chars(page, pymupdf) if _readable(char["c"])]
-
-
-def _rgb(color, colorspace: int, pymupdf):
-    """칠한 색을 렌더링과 같은 변환으로 0~255 RGB로 바꾼다(회색·RGB·CMYK). 그 밖의 색 공간은 None(색 규칙을 쓰지 않음)."""
-    values = tuple(round(float(v) * 255) for v in (color or ()))
-    if colorspace == 1 and len(values) == 1:
-        return values * 3
-    if colorspace == 3 and len(values) == 3:
-        return values
-    if colorspace == 4 and len(values) == 4:
-        source = pymupdf.Pixmap(pymupdf.csCMYK, pymupdf.IRect(0, 0, 1, 1), False)
-        source.set_pixel(0, 0, values)
-        return tuple(pymupdf.Pixmap(pymupdf.csRGB, source).pixel(0, 0)[:3])
-    return None
-
-
-def _opaque_cover_rects(page, pymupdf) -> list:
-    """나중에 그린 불투명 사각형 채움: (순번, 사각형) 목록. 사각형·사변형으로만 된 칠하기 도형(불투명도 1)만 덮개로 본다."""
-    covers = []
-    for drawing in page.get_drawings():
-        if "f" not in (drawing.get("type") or "") or drawing.get("fill") is None:
-            continue
-        if (drawing.get("fill_opacity") if drawing.get("fill_opacity") is not None else 1) < 1:
-            continue
-        items = drawing.get("items") or ()
-        if items and all(item[0] in ("re", "qu") for item in items):
-            for item in items:
-                covers.append((drawing["seqno"], pymupdf.Rect(item[1]) if item[0] == "re" else item[1].rect))
-    return covers
+    """판독기가 받는 글자층 글자(get_text 기본 영역·클립, 칠하거나 그린 글자 — 렌더 모드 3 제외) 중 읽을 내용이 있고 상자 넓이가
+    있는 것: (span, 글자, 상자). 넓이 0 상자는 한 글자 모양이 여러 문자로 대응될 때(합자 'fi', 풀어 쓴 자모) 뒤 문자에 붙으므로 뺀다
+    — 그 모양은 앞 문자의 상자로 본다."""
+    out = []
+    for span, char in _drawn_chars(page, pymupdf):
+        box = pymupdf.Rect(char["bbox"])
+        if _readable(char["c"]) and box.width > 0 and box.height > 0:
+            out.append((span, char["c"], box))
+    return out
 
 
 def unshown_text_pages(path: Path) -> list[int]:
-    """11-29 (RC 후속): 글자층이 판독기에 주는 글자 가운데 사람이 보는 렌더링에는 보이지 않는 글자가 있는 쪽 번호(0부터).
+    """11-29 (RC 후속): 글자층이 판독기에 주는 글자 가운데 사람이 보는 렌더링에는 그 자리에 아무것도 보이지 않는 글자가 있는 쪽 번호(0부터).
 
     PdfText·글자층 단어는 글자의 색·투명도·위에 덮인 것을 보지 않는다. 그래서 보이는 쪽에는 옛 발급일만 있고 흰 글자·흰 상자
-    밑·투명도 0·0.1pt·바탕과 같은 색·불투명 주석 밑·보이는 글자 밑에 새 발급일을 넣은 초본이 새 날짜로 자동 PASS였다(같은 쪽을
-    보이는 그대로만 읽으면 FAIL, verification-visual-20261129). 서류 진위 문제가 아니라 '판정에 쓴 글자 = 담당자가 보는 글자'라는
-    판독 일관성 문제다. 판독기가 받는 글자(get_text) 하나하나에 대해, **같은 글자가 겹친 자리에 보이게 그려져 있어야** 한다.
-    그렇지 않은 글자가 있는 쪽을 돌려준다. 그려진 글자(get_texttrace) 하나는 다음 중 하나면 보이지 않는다(임계값 없음 — 그린 순서·
-    색·렌더링 결과로만 정한다). 칠하지 않는 글자(렌더 모드 7, 클립만)는 그려진 글자 목록에 없으므로 그 자체로 걸린다:
-      (a) 투명도 0으로 그렸다,
-      (b) 쪽을 원래대로(주석 포함)·글자만 지우고(그림·선·주석 그대로) 72dpi로 두 번 그렸을 때 그 글자 상자 안 화소가 하나도
-          다르지 않다(흰 글자·흰 상자·주석·그림으로 덮음·바탕과 같은 색·화소보다 작은 글자),
-      (c) 그 렌더 모드의 색(칠하기 0 → 채움색, 윤곽선 1 → 선색)이 글자를 지운 쪽의 그 상자 화소 전부와 같다(±1, 8비트 반올림) —
-          보이는 글자 밑에 깐 흰 글자처럼 다른 글자와 겹쳐 (b)로는 화소가 달라지는 경우,
-      (d) 나중에 그린 불투명 사각형 채움이 글자 상자를 다 덮는다 — 숨긴 글자 → 덮개 → 같은 자리에 보이는 글자 순서('샌드위치').
-    보이지 않게 그린 글자라도 **같은 글자가 겹친 자리에 보이게 그려져 있으면** 판독 내용과 화면이 같으므로 문제 삼지 않는다(흰 채움 +
-    검은 윤곽선 제목, 그림자 글자 — 색 규칙은 먼저 그린 글자를 바탕으로 보지 않으므로 그림자 위 흰 글자를 보이지 않는다고 본다).
-    읽을 내용이 없는 글자(공백·서식·제어·결합 문자, U+FFFD)는 보지 않는다. 서로 다른 글자가 겹쳐 둘 다 보이는 경우(칸을 넘친 긴 사업장명)는 어느 규칙에도 걸리지 않는다.
-    처음 판의 '다른 글자 겹침' 규칙은 이 정상 서식을 확인필요로 바꿔(전체 pytest 16건) 쓰지 않는다.
+    밑·투명도 0·0.1pt·바탕과 같은 색·불투명 주석 밑·클립만 하는 글자(렌더 모드 7)로 새 발급일을 넣은 초본이 새 날짜로 자동
+    PASS였다(같은 쪽을 보이는 그대로만 읽으면 FAIL, verification-visual-20261129). LibreOffice로 다시 저장해 한글 글자 모양이
+    빠진 PDF처럼 의도 없이도 생긴다. 서류 진위 문제가 아니라 '판정에 쓴 글자 = 담당자가 보는 글자'라는 판독 일관성 문제다.
+
+    판독기가 받는 글자 하나는 다음 중 하나면 보이지 않는다(임계값 없음, 렌더링 결과로만 정한다):
+      - 투명도 0으로 그렸다,
+      - 쪽을 원래대로(주석 포함)·글자만 지우고(그림·선·주석 그대로) 72dpi로 두 번 그렸을 때 그 글자 상자 안 화소가 하나도
+        다르지 않다(흰 글자, 흰 상자·주석·그림으로 덮음, 바탕과 같은 색, 72dpi 화소보다 작은 글자, 칠하지 않는 글자).
+    이 시험은 '그 글자 자리에 어떤 글자 잉크도 보이지 않는다'를 본다. 그래서 숨긴 글자를 **보이는 다른 글자와 겹치게** 둔 PDF
+    (보이는 글자 밑에 깔기, 덮개 위에 다른 글자 다시 쓰기, 옆 줄과 겹치기, 얇은 틈으로만 보이게 하기)와 글자 모양과 유니코드
+    대응(ToUnicode·ActualText)을 바꾼 PDF는 잡지 못한다. 독립 검토가 색·덮개·같은 글자 짝 규칙을 더한 판들을 두 번 모두 이 부류로
+    뚫었고, 그 규칙들은 정상 서식(칸을 넘친 글자, 합자, 윤곽선 제목)을 확인필요로 바꿨다(spec text-layer-visibility '판의 변천').
+    이 부류는 PDF를 일부러 짜 맞춰야 생기는 위조로 글자층 편집과 같은 진위 한계다. 막으려면 렌더링 OCR로 결정 필드를 대조해야 한다.
     렌더 모드 3(스캔 위 숨은 글자층)은 여기서 보지 않는다 — 그 갈래는 raster_content_pages(초본)와 기존 판독이 따로 다룬다.
-    잡지 못하는 것(남은 한계): 바탕에 가까운 옅은 색(화소가 조금이라도 바뀜), 글자를 벡터 도형으로 그린 내용(글자층에 없음),
-    글자 모양과 유니코드 대응(ToUnicode·ActualText)을 바꾼 PDF, 사각형이 아닌 도형·그림으로 덮은 뒤 그 위에 다른 글자를 그린 PDF.
     쪽 수가 OCR 쪽 한도를 넘거나 쪽 그림·쪽에 든 그림이 화소 한도를 넘으면 그리지 않고 OcrWorkloadExceeded를 낸다
     (호출자가 확인 못 함으로 처리). 글자를 다 지우지 못하면 ValueError(비교 근거 없음).
     """
@@ -290,9 +232,12 @@ def unshown_text_pages(path: Path) -> list[int]:
             raise limits.OcrWorkloadExceeded("PAGES")
         scale = pymupdf.Matrix(SHOWN_TEXT_CHECK_DPI / 72, SHOWN_TEXT_CHECK_DPI / 72)
         for index, (page, bare) in enumerate(zip(document, stripped)):
-            if not _reader_chars(page, pymupdf):
+            chars = _reader_chars(page, pymupdf)
+            if not chars:
                 continue
-            glyphs = _traced_glyphs(page, pymupdf)
+            if any(span["alpha"] == 0 for span, _, _ in chars):
+                pages.append(index)
+                continue
             # 그리기 전에 화소 한도를 본다: 쪽 그림 자체(큰 용지·UserUnit)와 쪽에 든 그림.
             area = page.rect * scale
             limits.check_page_size(area.width, area.height)
@@ -312,36 +257,13 @@ def unshown_text_pages(path: Path) -> list[int]:
                 raise ValueError("RENDER_SIZE")
             a, b, width, height = shown.samples_mv, blank.samples_mv, shown.width, shown.height
             to_pixels = page.rotation_matrix * scale
-            covers = _opaque_cover_rects(page, pymupdf)
-
-            def unseen(text, box, seqno, mode, rgb, opacity):
-                if opacity == 0:
-                    return True
-                if any(later > seqno and box in rect for later, rect in covers):
-                    return True
+            for _, _, box in chars:
                 pixels = box * to_pixels
                 x0, y0 = max(0, int(pixels.x0)), max(0, int(pixels.y0))
                 x1, y1 = min(width, int(pixels.x1) + 1), min(height, int(pixels.y1) + 1)
-                if x1 <= x0 or y1 <= y0:
-                    return True
-                rows = [(y * width + x0) * 3 for y in range(y0, y1)]
-                size = (x1 - x0) * 3
-                if all(a[o:o + size] == b[o:o + size] for o in rows):
-                    return True
-                return mode in (0, 1) and rgb is not None and all(
-                    abs(b[o + i] - rgb[i % 3]) <= 1 for o in rows for i in range(size))
-
-            visible = {}  # (같은 글자 키, 격자 칸) → 보이는 글자 상자. 글자가 많은 쪽에서도 견주는 수를 작게 둔다.
-            for text, box, *rest in glyphs:
-                if not unseen(text, box, *rest):
-                    for cell in _grid_cells(box):
-                        visible.setdefault((_same_char_key(text), cell), []).append(box)
-            # 판독기가 받는 글자마다 같은 글자가 겹친 자리에 보이게 그려져 있어야 한다. 칠하지 않는 글자(렌더 모드 7, 클립만)는
-            # texttrace에 없으므로 여기서 걸린다.
-            for text, box in _reader_chars(page, pymupdf):
-                key = _same_char_key(text)
-                if not any((box & other).get_area() > 0
-                           for cell in _grid_cells(box) for other in visible.get((key, cell), ())):
+                row = (x1 - x0) * 3
+                if x1 <= x0 or y1 <= y0 or all(a[o:o + row] == b[o:o + row]
+                                               for o in ((y * width + x0) * 3 for y in range(y0, y1))):
                     pages.append(index)
                     break
     return pages

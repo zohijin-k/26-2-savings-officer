@@ -110,7 +110,8 @@ class ReadStopped(Exception):
     """격리된 판독이 결과 없이 끝났다. ``code``: READ_TIMEOUT(시한을 넘겨 종료시킴) | READ_FAILED(작업 프로세스가 죽음·기동 실패)
     | READ_BUSY(`run_isolated_aside`만: 앞 작업이 시한 안에 끝나지 않음).
 
-    요청 취소가 아니다(그것은 `ReadCancelled`). 부르는 쪽은 그 문서를 '읽지 못함 → 담당자 확인'으로 처리한다.
+    요청 취소가 아니다(그것은 `ReadCancelled`). 판독 호출자(`isolated_reader`)는 그 문서를 '읽지 못함 → 담당자 확인'으로,
+    미리보기 호출자(`run_isolated_aside`, youth `api/generic_officer.py`)는 표시 실패로 처리한다.
     """
 
     def __init__(self, code: str) -> None:

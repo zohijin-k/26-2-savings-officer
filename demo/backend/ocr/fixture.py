@@ -481,5 +481,5 @@ class FixtureOcr:
 
 
 def fixture_keys() -> list[str]:
-    """fixture 키 목록(합성 시험·시드 도구용). 지금 서버 API·화면에서 부르는 곳은 없다(ocr/__init__ __all__로만 내보낸다)."""
+    """fixture 키 목록. 호출하는 곳이 없다(ocr/__init__ __all__로만 내보낸다 — 정리 후보)."""
     return sorted(FIXTURES)

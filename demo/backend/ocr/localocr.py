@@ -1138,8 +1138,12 @@ def _text_layer_pages(path: Path) -> list:
     pages = []
     with pymupdf.open(path) as document:
         for index, page in enumerate(document):
-            image = PageImage(index, PageSource.TEXT_LAYER, (page.rect.width, page.rect.height),
-                              pixel_size=(round(page.rect.width * scale), round(page.rect.height * scale)),
+            # 글자층 단어 좌표는 회전 전 쪽 좌표다. 쪽 크기도 회전 전으로 맞춘다 — 회전한 쪽(/Rotate 90·270)에서 쪽 크기만 돌아가 있어
+            # 쪽표기를 찾지 못했고, 보이는 '1/2' 한 쪽이 쪽표기 없는 서식처럼 자동 PASS였다(11-30 독립 검토 A10, main에서 재현).
+            unrotated = page.rect * page.derotation_matrix
+            width, height = abs(unrotated.width), abs(unrotated.height)
+            image = PageImage(index, PageSource.TEXT_LAYER, (width, height),
+                              pixel_size=(round(width * scale), round(height * scale)),
                               text=mask_rrn(page.get_text("text")).strip())
             words = [OcrWord(text, 1.0, (x0 * scale, y0 * scale, x1 * scale, y1 * scale))
                      for x0, y0, x1, y1, text, *_ in _join_page_marks(page.get_text("words", sort=True))

@@ -163,6 +163,85 @@ def page_has_cover_image(path: Path) -> bool:
     return False
 
 
+#: 11-29 (RC 후속): 글자층 글자가 실제로 보이는지 견주는 렌더링 해상도. 72dpi는 1pt = 1화소다. 0.1pt 글자는 72dpi에서
+#: 화소를 하나도 바꾸지 않지만 144dpi에서는 바꾼다(verification-visual-20261129 X04). 해상도가 낮을수록 '보이지 않는 글자'를
+#: 넓게 잡고 비용도 작다(A4 한 쪽 두 번 그리기 수 ms).
+SHOWN_TEXT_CHECK_DPI = 72
+#: 판독 결과의 대체 사유(fallback_reason). 둘 다 신뢰도를 0.4 이하로 묶어 담당자 확인으로 보낸다(read_document).
+TEXT_NOT_SHOWN = "TEXT_NOT_SHOWN"              # 글자층에는 있으나 렌더링에 보이지 않는 글자가 있는 쪽이 있다
+TEXT_SHOWN_UNCHECKED = "TEXT_SHOWN_UNCHECKED"  # 그 확인을 끝내지 못했다(쪽 수·그림 크기 한도, 오류)
+_DRAWN_TEXT = 16 | 32  # MuPDF FZ_STEXT_FILLED | FZ_STEXT_STROKED: 칠하거나 윤곽을 그린 글자(렌더 모드 3 숨은 글자층 제외)
+
+
+def _drawn_chars(page, pymupdf) -> list:
+    """판독기가 받는 글자층 글자(get_text 기본 영역·클립) 중 칠하거나 그린 공백 아닌 글자: (span, char) 목록."""
+    text = page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_RAWDICT)
+    return [(span, char) for block in text["blocks"] for line in block.get("lines", ()) for span in line["spans"]
+            if span["char_flags"] & _DRAWN_TEXT for char in span["chars"] if char["c"].strip()]
+
+
+def unshown_text_pages(path: Path) -> list[int]:
+    """11-29 (RC 후속): 글자층이 판독기에 주는 글자 가운데 사람이 보는 렌더링에는 보이지 않는 글자가 있는 쪽 번호(0부터).
+
+    PdfText·글자층 단어는 글자의 색·투명도·위에 덮인 것을 보지 않는다. 그래서 보이는 쪽에는 옛 발급일만 있고 흰 글자·흰 상자
+    밑·투명도 0·0.1pt·바탕과 같은 색·불투명 주석 밑에 새 발급일을 넣은 초본이 새 날짜로 자동 PASS였다(같은 쪽을 보이는
+    그대로만 읽으면 FAIL, verification-visual-20261129). 서류 진위 문제가 아니라 '판정에 쓴 글자 = 담당자가 보는 글자'라는
+    판독 일관성 문제다. 쪽마다 두 장을 같은 해상도로 그린다: 원래 쪽(주석 포함)과 글자만 지운 쪽(그림·선·주석 그대로).
+    글자 하나가 보이지 않는다고 보는 경우(임계값 없음, 렌더링 결과로만 정한다):
+      - 투명도 0으로 칠했다,
+      - 그 글자 상자 안의 화소가 두 장에서 하나도 다르지 않다(흰 글자·흰 상자·주석·그림으로 덮음·화소보다 작은 글자),
+      - 칠한 색이 글자를 지운 쪽의 그 상자 화소 전부와 같다(±1, 8비트 반올림) — 보이는 글자 밑·위에 겹쳐 놓은 흰 글자처럼
+        다른 글자와 겹쳐 앞 조건으로는 화소가 달라지는 경우.
+    렌더 모드 3(스캔 위 숨은 글자층)은 여기서 보지 않는다 — 그 갈래는 raster_content_pages(초본)와 기존 판독이 따로 다룬다.
+    잡지 못하는 것(남은 한계): 바탕에 가까운 옅은 색(화소가 조금이라도 바뀜), 글자를 벡터 도형으로 그린 내용(글자층에 없음).
+    쪽 수가 OCR 쪽 한도를 넘거나 쪽 그림이 화소 한도를 넘으면 그리지 않고 OcrWorkloadExceeded를 낸다(호출자가 확인 못 함으로 처리).
+    """
+    import pymupdf
+    from engine_v2.pipeline import limits
+
+    pages = []
+    with pymupdf.open(path) as document, pymupdf.open(path) as stripped:
+        if document.needs_pass:
+            return []
+        if document.page_count > limits.MAX_OCR_PAGES:
+            raise limits.OcrWorkloadExceeded("PAGES")
+        scale = pymupdf.Matrix(SHOWN_TEXT_CHECK_DPI / 72, SHOWN_TEXT_CHECK_DPI / 72)
+        for index, (page, bare) in enumerate(zip(document, stripped)):
+            chars = _drawn_chars(page, pymupdf)
+            if not chars:
+                continue
+            limits.check_page_images(page)
+            # 글자 좌표는 회전 전 쪽 좌표다: 회전한 쪽은 회전 전 쪽 전체를 지운다.
+            bare.add_redact_annot(bare.rect * bare.derotation_matrix)
+            bare.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                                  text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+            if _drawn_chars(bare, pymupdf):  # 글자를 다 지우지 못했으면 비교 근거가 없다
+                raise ValueError("TEXT_NOT_REMOVED")
+            shown = page.get_pixmap(matrix=scale, colorspace=pymupdf.csRGB, alpha=False)
+            blank = bare.get_pixmap(matrix=scale, colorspace=pymupdf.csRGB, alpha=False)
+            limits.release_page_cache()
+            if (shown.width, shown.height) != (blank.width, blank.height):
+                raise ValueError("RENDER_SIZE")
+            a, b, width, height = shown.samples, blank.samples, shown.width, shown.height
+            to_pixels = page.rotation_matrix * scale
+            for span, char in chars:
+                box = pymupdf.Rect(char["bbox"]) * to_pixels
+                x0, y0 = max(0, int(box.x0)), max(0, int(box.y0))
+                x1, y1 = min(width, int(box.x1) + 1), min(height, int(box.y1) + 1)
+                rows = [(y * width + x0) * 3 for y in range(y0, y1)]
+                span_len = (x1 - x0) * 3
+                if x1 <= x0 or y1 <= y0 or span["alpha"] == 0 or all(a[o:o + span_len] == b[o:o + span_len] for o in rows):
+                    break
+                if (span["char_flags"] & _DRAWN_TEXT) == 16:  # 칠하기만 한 글자: 칠한 색 = 지운 쪽 바탕색이면 보이지 않는다
+                    rgb = (span["color"] >> 16 & 255, span["color"] >> 8 & 255, span["color"] & 255)
+                    if all(abs(b[o + i] - rgb[i % 3]) <= 1 for o in rows for i in range(span_len)):
+                        break
+            else:
+                continue
+            pages.append(index)
+    return pages
+
+
 def exception_code(exc: BaseException) -> str:
     """예외 클래스 이름만 돌려준다. 예외 문장(서류 내용이 섞일 수 있음)은 읽지 않는다."""
     name = type(exc).__name__

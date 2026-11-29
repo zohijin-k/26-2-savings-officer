@@ -104,6 +104,40 @@ def isolated_file_check(check, file_path: str, unknown: dict) -> dict:
         return dict(unknown)
 
 
+#: 판독 신뢰도를 이 값 이하로 묶으면 엔진 임계값(0.85) 아래라 자동 적합(PASS)이 없다(LOW_OCR_CONFIDENCE → 담당자 확인).
+#: 렌더링 대체 판독(localocr._read_raster_abstract)과 같은 값이다.
+UNSHOWN_TEXT_CONFIDENCE_CAP = 0.4
+
+
+def _cap_unshown_text(result: OcrResult, file_path: str) -> None:
+    """11-29 (RC 후속): 판정에 쓴 글자가 사람이 보는 쪽과 다를 수 있는 PDF는 자동 적합을 내지 않는다.
+
+    모든 판독 계층이 지난 뒤 한 번 본다(PdfText·글자층 단어·글자층 초본 쪽표기 등 글자층을 읽는 길이 여러 곳이다).
+    글자층에 있으나 렌더링에서 보이지 않는 글자가 있으면(localocr.unshown_text_pages) 판독값은 그대로 두고 신뢰도를
+    UNSHOWN_TEXT_CONFIDENCE_CAP 이하로 묶고 사유 ``TEXT_NOT_SHOWN:<쪽 수>``를 남긴다 — 담당자가 원본 화면과 판독값을 견준다.
+    확인 자체를 끝내지 못하면(쪽·그림 한도, 오류) 같은 처리에 ``TEXT_SHOWN_UNCHECKED:<코드>``. 어느 쪽도 FAIL을 만들지 않는다.
+    이미 자동 적합이 될 수 없는 결과(신뢰도 0.4 이하)와 PDF가 아닌 파일은 열지 않는다(비용).
+    문서가 진짜인지(위변조)는 이 확인으로 알 수 없다: 보이는 글자 자체를 고친 PDF는 그대로 읽힌다.
+    """
+    if result.confidence <= UNSHOWN_TEXT_CONFIDENCE_CAP or not str(file_path).lower().endswith(".pdf"):
+        return
+    from pathlib import Path
+
+    from engine_v2.pipeline.limits import OcrWorkloadExceeded
+    from .localocr import TEXT_NOT_SHOWN, TEXT_SHOWN_UNCHECKED, unshown_text_pages
+
+    try:
+        pages = unshown_text_pages(Path(file_path))
+        reason = f"{TEXT_NOT_SHOWN}:{len(pages)}" if pages else ""
+    except OcrWorkloadExceeded as exc:
+        reason = f"{TEXT_SHOWN_UNCHECKED}:{exc.code}"
+    except Exception as exc:  # noqa: BLE001 - 확인하지 못한 문서는 자동 적합으로 보내지 않는다
+        reason = f"{TEXT_SHOWN_UNCHECKED}:{exception_code(exc)}"
+    if reason:
+        result.confidence = min(result.confidence, UNSHOWN_TEXT_CONFIDENCE_CAP)
+        result.fallback_reason = " / ".join(filter(None, [result.fallback_reason, reason]))
+
+
 def read_document(file_path: str, expected: DocType | None = None) -> OcrResult:
     """서류 한 건을 판독한다. 예외를 밖으로 내보내지 않는다."""
     started = time.perf_counter()
@@ -153,6 +187,8 @@ def read_document(file_path: str, expected: DocType | None = None) -> OcrResult:
     elif fallback_reasons and result.fallback_reason.startswith("RENDER_RETRY"):
         # LocalOcr 안의 렌더링 대체 판독 사유는 앞 계층 사유 뒤에 이어 둔다.
         result.fallback_reason = " / ".join([*fallback_reasons, result.fallback_reason])
+
+    _cap_unshown_text(result, file_path)
 
     # 모든 OCR 계층이 공통으로 지난 뒤 추출값이 머리표만으로 구성됐는지 확인한다.
     from pathlib import Path

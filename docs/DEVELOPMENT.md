@@ -49,7 +49,7 @@ OCR은 서류 사진이나 PDF에서 글자를 읽는 기술입니다.
 
 ## 개발 환경과 실행
 
-Python 3.12 이상, Node.js 22.13 이상(`node --test tests/`는 22.18 이상)이 필요합니다. macOS와 Linux에서 백엔드·프론트엔드를 실행할 수 있습니다. 합성 담당자 시연은 시연 고정 응답을 사용합니다. 로컬 OCR 자체를 사용할 때는 `python engine_v2/tools/fetch_own_models.py`로 모델을 설치합니다.
+Python 3.12 이상, Node.js 22.13 이상(`node --test tests/`는 22.18 이상)이 필요합니다. macOS와 Linux에서 백엔드·프론트엔드를 실행할 수 있습니다. 합성 담당자 시연 데이터 도구는 그 도구 안에서만 고정 판독을 쓰고, 서버에 올린 파일은 항상 실제 판독을 거칩니다. 로컬 OCR 자체를 사용할 때는 `python engine_v2/tools/fetch_own_models.py`로 모델을 설치합니다.
 
 저장소 루트에서 설치하고 시연 샘플을 생성합니다.
 
@@ -127,7 +127,7 @@ npm run dev -- --port 5174
 
 이 저장소의 백엔드에는 신청자 API(`/api/applications`, `/api/programs`)와 담당자 API(`/api/officer`, `/api/files`)가 함께 있습니다. 신청자 API의 응답은 신청자 저장소와 같은 규칙을 따릅니다. 서류 상태는 `UPLOADED`와 `REUPLOAD_REQUIRED`만 내보내고, 내부 판정·판독 신뢰도·점수·자격 사유는 내보내지 않습니다. 저장되는 판정과 담당자 API의 응답은 그대로입니다.
 
-신청자 API 코드(`demo/backend/api/applications.py`, `documents.py`, `review.py`와 `common.py`의 신청자 응답 부분)는 신청자 저장소에도 같은 내용으로 있습니다. 한쪽에서 고치면 다른 쪽에도 반영합니다. 시험에서 신청자 API의 `status`로 내부 판정을 확인하지 않습니다. 판정은 저장된 값(`Document.stage1_status`)이나 담당자 API로 확인합니다(`test_portal_uploads.assert_upload_status`).
+신청자 API 코드(`demo/backend/api/applications.py`, `documents.py`, `review.py`와 `common.py`의 신청자 응답 부분)는 이 저장소의 것이 실행 기준입니다. 신청자 저장소의 `demo/backend`는 분리 당시의 보존 사본으로 이 저장소와 크게 다르고 담당자 인증·11-26 이후 안전장치가 없으므로 실행하거나 동기화하지 않습니다. 시험에서 신청자 API의 `status`로 내부 판정을 확인하지 않습니다. 판정은 저장된 값(`Document.stage1_status`)이나 담당자 API로 확인합니다(`test_portal_uploads.assert_upload_status`).
 
 ## 담당자 로그인과 접근 제어
 
@@ -147,7 +147,7 @@ npm run dev -- --port 5174
 
 ## OCR 판독 설정
 
-이번 제출의 OCR 판독에서는 전북AI를 사용하지 않습니다(연동 코드는 있으나 이번 제출에서는 사용하지 않음). `JBAI_ALLOW_REAL_DOCS`는 비워 둔 채 실행합니다. 판독 순서는 시연 고정 응답 → 로컬 OCR → PDF 텍스트입니다. 전북AI 연동 코드는 남아 있지만 이번 제출 판독 체인에서는 호출하지 않습니다.
+이번 제출의 OCR 판독에서는 전북AI를 사용하지 않습니다(연동 코드는 있으나 이번 제출에서는 사용하지 않음). `JBAI_ALLOW_REAL_DOCS`는 비워 둔 채 실행합니다. 판독 순서는 fixture(서버 실행에서는 항상 꺼짐) → 전북AI(`JBAI_API_KEY`와 `JBAI_ALLOW_REAL_DOCS`를 모두 켰을 때만) → 로컬 OCR(engine_v2) → PDF 텍스트(첫 쪽 글자층) → 상용 스텁입니다. 이번 제출에서는 JBAI_* 설정을 비워 두어 전북AI를 부르지 않습니다.
 
 ## 담당자 화면 AI 종합의견 (선택)
 

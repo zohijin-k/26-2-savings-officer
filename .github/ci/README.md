@@ -1,5 +1,20 @@
 # Synthetic Review safety CI
 
+## Current required list (read this first)
+
+The backend lane runs `.github/ci/backend.py`: the `shared` list (both repositories) plus a repository-specific list
+(officer: access control and applicant submission policy; youth: generic programs, auto-upload policy, OCR-gate bypass and
+receipt manual review) plus the CAS/integrity modules when present. It covers the safety guards documented in
+`.trellis/spec/backend/` (common OCR parity, OCR gate and isolation, workload limits, upload journal and write order, file
+owner re-check, scanned-초본 guard, mixed-PDF boundary, text-layer completeness and visibility, FixtureOcr isolation).
+`engine_v2/tests` is not run in CI; run the full suite locally (see the README). Add the regression test of any new safety
+guard to the `shared` list. The env vars `JBAI_ENABLED`, `JBAI_LLM_PROVIDER`, `OFFICER_SUMMARY_PROVIDER` and
+`ENGINE_V2_OWN_ENABLED` set by the workflow are not read by the code; the real switches are `JBAI_ALLOW_REAL_DOCS`
+(external OCR) and `PROGRAM_LLM_ENABLED` (LLM summary, default off). Local equivalent of the backend lane:
+`CI_SYNTHETIC_ROOT=$(mktemp -d) PYTHONPATH=.github/ci/safety:. ENGINE_V2_OCR=off python .github/ci/backend.py`.
+
+The sections below record the CAS rollout (11-23) that introduced this workflow.
+
 No deployment, environment binding, production DB, secrets or real documents. External OCR/LLM is disabled. Python tests block network and SQLite outside the synthetic root. Official Actions use full SHA pins, contents read permission, persist-credentials false and disabled npm lifecycle scripts. Transitive Python dependency hash locking and mature dependency scans remain future work.
 
 Six jobs retain three source lanes with backend and frontend checks:

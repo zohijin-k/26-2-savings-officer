@@ -1,4 +1,13 @@
-"""Officer-only review write preconditions. No memo or identity in errors."""
+"""담당자 Review 저장의 낙관적 잠금(CAS, 11-23). 오류 응답에 메모·신원 정보를 싣지 않는다.
+
+왜: 오래 열어 둔 화면이나 다른 담당자의 저장이 최신 판단·메모를 말없이 덮어쓰지 않게, 모든 판단 저장은 화면이 본
+revision(expected_revision)과 함께 오고 DB 값과 같을 때만 revision+1로 바뀐다.
+응답 계약(docs/review-revision.md): 토큰 없음·일괄 토큰 집합 불일치 428 REVIEW_REVISION_REQUIRED, HTTP 본문의 잘못된 값은
+FastAPI 422(서비스 직접 호출은 400), 경쟁에서 짐 409 REVIEW_REVISION_CONFLICT. 거절될 때 DB는 바뀌지 않는다.
+불변식: revision은 서버만 올린다. ORM 쓰기는 version_id_col, 그 밖의 쓰기는 models.py의 SQLite 트리거가 '정확히 +1'을 강제한다.
+두배적금·youth에 같은 파일로 둔다(공통 OCR manifest 밖이라 손으로 맞춘다).
+시험: tests/test_review_revision.py·test_review_bulk_revision_contract.py·test_review_write_guard.py·test_integrity_closure.py (CI 필수).
+"""
 from fastapi import HTTPException
 from sqlalchemy import update
 from .models import Review

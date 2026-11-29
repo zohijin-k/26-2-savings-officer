@@ -9,6 +9,9 @@
 
 이미지(jpg/png)는 텍스트 레이어가 없으므로 여기서는 화면 캡처 휴리스틱과 화질
 추정만 하고 판독은 Tier3에 넘긴다.
+
+공통 OCR 혼합 파일: read_page_text·VIEWING_COPY_*·viewing_copy_note·mark_viewing_copy(두배적금 '열람용' 정책) 밖의
+최상위 블록은 두 저장소에서 같아야 한다(common_ocr_parity.MIXED).
 """
 
 import re
@@ -376,6 +379,8 @@ def _read_pdf(path: Path) -> OcrResult | None:
         if page_count == 0:
             return unreadable("페이지가 없는 PDF입니다.", tier=NAME)
 
+        # 첫 쪽 글자층만 읽는다(쪽표기·이력 검사 없음). 여러 쪽 초본은 LocalOcr가 먼저 맡는다: 그림 내용이 있으면 렌더링 OCR,
+        # 없으면 모든 쪽 쪽표기 확인(11-27, localocr.raster_content_pages·_with_text_page_markers).
         page = doc[0]
         text = mask_rrn(page.get_text())
         if not _squeeze(text):

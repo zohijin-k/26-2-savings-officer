@@ -1,5 +1,7 @@
 # 두배적금 담당자·공용 백엔드
 
+> **인수인계 시작점: [26-2-capstone handoff](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/README.md).** 저장소 4개의 역할, 기준 버전·모델 해시, 아키텍처, 판독 안전장치와 그 이유, 실행·검증, 진단·복구, 남은 제한을 정리했습니다. 이 저장소의 안전장치 상세 설계는 `.trellis/spec/backend/`에 있습니다.
+
 이 프로젝트는 **전북대학교 캡스톤디자인 교과목에서 전북특별자치도청과 협력하여 수행한 학생 팀 프로젝트**입니다. 학교 수업의 일부로 실제 행정 업무의 기술적 개선을 탐구한 결과물이며, 도청 공식 운영 시스템으로 배포되었거나 운영 승인을 받은 서비스라는 뜻은 아닙니다.
 
 전북청년 함께 두배적금의 담당자 화면과 신청자·담당자가 공유하는 FastAPI 백엔드입니다. 담당자는 원본·기존 판정·근거를 확인하고 결정·메모를 기록합니다. 읍면동/시군/도 역할 선택은 화면 범위이며 실운영 사용자별 RBAC 승인 근거가 아닙니다.
@@ -73,7 +75,7 @@ python -c "from engine_v2.tools.fetch_own_models import verify_models; verify_mo
 
 담당자 결정·메모는 `expected_revision`, 일괄 처리는 `expected_revisions`를 보내는 Review CAS(compare-and-swap)를 사용합니다. 오래된 revision은 충돌로 처리하며 전체 심사 내용을 덮어쓰지 않습니다. 제출 후 문서 변경 잠금과 트랜잭션 회귀도 유지합니다. 세션은 단일 프로세스 가정을 포함하므로 다중 worker 안전성을 보장하지 않습니다.
 
-youth의 canonical `PAYMENT_RECEIPT`는 OCR·Document AI를 우회하는 수동 검토 정책이며 이 저장소의 일반 문서 정책을 youth에 일괄 복사하지 않습니다. [youth 정책표](https://github.com/zohijin-k/26-2-youth/blob/main/docs/phase7-policy-decisions.md)의 P1–P19는 미결이며 현재 youth 판정을 유지합니다. 선택적 담당자 AI 종합의견은 규칙 판정과 별개이고 기본 로컬 검증에서는 비활성화합니다.
+youth의 canonical `PAYMENT_RECEIPT`는 OCR·Document AI를 우회하는 수동 검토 정책이며 이 저장소의 일반 문서 정책을 youth에 일괄 복사하지 않습니다. [youth 정책표](https://github.com/zohijin-k/26-2-youth/blob/main/docs/phase7-policy-decisions.md)의 P1–P19는 11-23 기준 표입니다. 11-27 공통 OCR 동기화로 OCR 기술에 속하는 P7·P13·P14·P18·P19는 youth에도 같은 코드로 들어갔고, 나머지 사업 판정 정책 행은 미결이며 현재 youth 판정을 유지합니다. 선택적 담당자 AI 종합의견은 규칙 판정과 별개이고 기본 로컬 검증에서는 비활성화합니다.
 
 ## 시험과 확인된 범위
 
@@ -96,6 +98,8 @@ assert files, 'No Node tests found'
 subprocess.run(['node', '--test', *files], check=True)
 NODE_TESTS
 ```
+
+**현재 기준(2026-11-30, 코드 main `bc7c192`):** 전체 pytest **5,663 passed / 5 skipped / 0 failed**(own 모델 설치, 합성 글꼴 없음 → 글꼴 시험 3건 skip, 저장소별 해당 없음 2건 skip). CI 필수 목록(`.github/ci/backend.py`)과 로컬 재현 명령은 [CI 안내](.github/ci/README.md), 전체 검증 절차는 [인수인계 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/06-run-and-verify.md)를 봅니다. 아래 Phase 8 수치는 11-23 기록입니다.
 
 Phase 8 기술 PR [#43](https://github.com/zohijin-k/26-2-savings-officer/pull/43)·[#44](https://github.com/zohijin-k/26-2-savings-officer/pull/44)의 기존 검증은 Python **5,124**, 프런트 **70**개 통과(실패·오류·skip 0)입니다. 코드 main에서 접근 제어·신청자 제출 투영·bulk revision 핵심 **171**개를 추가 확인했습니다. 전체 결과는 검증 HEAD와 코드 main의 실행 코드·테스트 동일성으로 연결한 과거 결과이며 README 수정에서 전체 시험을 새로 실행했다는 뜻이 아닙니다. GitHub Actions의 event/pr-head/latest-main backend/frontend 검증과 로컬 전체 suite는 범위가 다릅니다. 기존 bundle·deprecation 경고는 지원 승인으로 바꾸지 않습니다.
 

@@ -5,7 +5,10 @@ Tier1(fixture) → Tier1.2(전북AI OCR) → Tier1.5(로컬 OCR, engine_v2) → 
 신뢰도 0짜리 결과를 돌려준다. 신뢰도 0은 엔진에서 NEEDS_REVIEW가 되어 담당자 큐로
 가므로, 어떤 파일이 올라와도 화면이 멈추지 않는다.
 
-설계 근거: .trellis/tasks/09-16-demo-site/design.md 4절
+처음 3계층 설계는 .trellis/tasks/09-16-demo-site/design.md 4절(이력)이다. 지금의 계층 경계와 그 이유는
+.trellis/spec/backend/common-ocr-parity.md·resident-scan-completeness.md·text-layer-visibility.md·ocr-execution.md.
+모든 계층이 끝난 뒤 read_document가 공통으로 보는 것: 머리표만 있는 값 제거, 필수 항목 보강, 파일 근거, 주민번호 마스킹,
+글자층 글자가 화면에 보이는지(_cap_unshown_text).
 """
 
 import time
@@ -25,8 +28,10 @@ from .upstage import UpstageOcr
 #: 전북AI(JbaiOcr)는 JBAI_API_KEY·JBAI_ALLOW_REAL_DOCS가 모두 있을 때만, 판독기가 있는 서류
 #: (초본·등본·납부확인서·자격득실)의 텍스트 레이어 없는 파일을 맡는다. 실패하면 OcrFallback으로
 #: 사유를 남기고 LocalOcr가 이어받는다.
-#: LocalOcr는 텍스트 레이어가 **없는** 파일(브라우저 인쇄 PDF·사진)만 맡고, 텍스트 PDF는
-#: None을 돌려 Tier2에 넘긴다. OCR 엔진이 없는 서버에서도 None → 기존 동작 그대로.
+#: LocalOcr는 그림 파일·글자층 없는 PDF를 OCR로 읽고, 글자층 PDF 가운데 초본·건강보험(납부·자격득실·자격 통지서)·4대보험·
+#: 사업자등록증명·일용근로·취업 추가서류도 engine_v2 추출기로 읽는다(초본은 그림 내용이 있으면 모든 쪽 렌더링 OCR, 없으면
+#: 모든 쪽 쪽표기 확인). 그 밖의 글자층 PDF는 None을 돌려 Tier2(PdfText, 첫 쪽 글자층만)에 넘긴다. OCR 엔진이 없으면 대개
+#: None이지만, 그림 섞인 글자층 초본과 작업량 한도를 넘은 문서는 Tier2로 넘기지 않고 담당자 확인 결과를 돌려준다.
 CHAIN: list[OcrAdapter] = [FixtureOcr(), JbaiOcr(), LocalOcr(), PdfTextOcr(), UpstageOcr()]
 
 

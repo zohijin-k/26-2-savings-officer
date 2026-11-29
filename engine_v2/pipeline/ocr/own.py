@@ -126,8 +126,8 @@ def shares_single_session(slot: int, intra_threads: int) -> bool:
     """Page slot 0 reuses the single sessions() when their thread counts agree.
 
     Fixed mode: always (every session uses INTRA_OP_THREADS), as before. Auto: only when the page
-    threads equal ``single_intra_threads()``, i.e. a two-page document (intra 4) on 8+ cores; 3+
-    pages (intra 2) keep their own slot 0. onnxruntime runs one session from several threads safely.
+    threads equal ``single_intra_threads()``; with the 11-27 values (two pages also use intra 2) that
+    happens only on 2 logical CPUs. onnxruntime runs one session from several threads safely.
     """
     return slot == 0 and (not AUTO_THREADS or intra_threads == single_intra_threads())
 
@@ -138,8 +138,8 @@ def page_sessions(slot: int, intra_threads: int):
 
     ``intra_threads`` is ``page_intra_threads(pages)`` of the document (always passed, so one
     slot and thread count is one cache entry). Slot 0 is the single sessions() when
-    ``shares_single_session``; otherwise every (slot, threads) pair has its own session, so
-    two-page sessions (intra 4) never share with 3+-page ones (intra 2).
+    ``shares_single_session``; otherwise every (slot, threads) pair has its own session. Since 11-27
+    two-page and 3+-page documents both use intra 2, so they share the same page sessions.
     """
     return sessions() if shares_single_session(slot, intra_threads) else _load_sessions(intra_threads)
 
@@ -262,6 +262,7 @@ def _align_glyph_boxes(boxes, size):
     The page text angle is the median angle of elongated (line) boxes. Without line boxes nothing
     changes. A re-framed box is the rectangle at the page angle that encloses the detected box, so
     no detected ink is cut off; its corners stay in the [tl, tr, br, bl] order _crop expects.
+    Tests: engine_v2/tests/test_own_glyph_boxes.py (engine tests are not in the backend CI list).
     """
     import numpy as np
     lines = [_box_angle(box) for box in boxes if _box_aspect(box) >= LINE_BOX_MIN_ASPECT]
@@ -291,6 +292,7 @@ def _crop(image, box):
     height = max(1, round(max(np.linalg.norm(box[0] - box[3]), np.linalg.norm(box[1] - box[2]))))
     dst = np.array([[0, 0], [width-1, 0], [width-1, height-1], [0, height-1]], dtype=np.float32)
     crop = cv2.warpPerspective(image, cv2.getPerspectiveTransform(box, dst), (width, height), borderMode=cv2.BORDER_REPLICATE)
+    # A crop at least 1.5x taller than wide is a vertical line: rotate it so the recognizer reads one horizontal line.
     return np.rot90(crop) if height / width >= 1.5 else crop
 
 

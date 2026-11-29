@@ -30,6 +30,7 @@
 - 경로 비교는 유니코드 정규화(NFC)한 문자열로 한다(파일 시스템이 이름을 다른 정규형으로 돌려줘도 같은 파일로 본다).
 
 두배적금·youth 백엔드에서 같은 내용이다. 여러 호스트가 한 저장소를 나눠 쓰는 구성은 다루지 않는다(파일 잠금은 한 호스트 안).
+근거·범위: .trellis/spec/backend/upload-recovery.md. 회귀 시험: demo/backend/tests/test_upload_journal.py (CI 필수, 11-29 복구 경합 포함).
 """
 from __future__ import annotations
 

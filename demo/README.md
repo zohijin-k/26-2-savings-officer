@@ -27,7 +27,7 @@ demo/
 │   ├── tools/seed_officer_demo.py  합성 시연 데이터 생성·자체 생성분 정리
 │   ├── reset.py        전체 초기화 (파괴적, 일반 시연에 사용하지 않음)
 │   ├── engine_adapter.py   engine/ 와의 유일한 접점
-│   ├── api/ ocr/ rules/    라우터 · 판독 3계층 · 업무 규칙
+│   ├── api/ ocr/ rules/    라우터 · 판독 계층 · 업무 규칙
 │   ├── forms/          원본 PDF 위 입력·서명 렌더링 및 서식 응답
 │   └── tests/          P2\~P20 시나리오 검증 스크립트 (pytest 없이 실행)
 ├── frontend/           React + Vite (두배적금 담당자 화면)
@@ -87,7 +87,7 @@ python -m uvicorn demo.backend.main:app --env-file .env --reload --port 8000
 
 담당자 화면은 `.env`의 `OFFICER_PASSWORD`로 로그인해야 열린다. `.env.example`을 `.env`로 복사해 `OFFICER_PASSWORD`와 `OFFICER_SESSION_SECRET`을 채운다. 비어 있으면 담당자 API가 503을 낸다.
 
-이번 제출에서는 전북AI를 사용하지 않는다(연동 코드는 있으나 이번 제출에서는 사용하지 않음). JBAI_* 설정은 비워 둔 채 실행한다. 데모 로컬 OCR은 macOS를 포함한 모든 환경에서 own이 기본이다. 합성 시연 고정 응답에는 모델 설치가 필요하지 않다. 로컬 OCR 자체를 쓰려면 모델을 설치한다. 저장소 루트에서 `pip install -r engine_v2/requirements.txt`와 `python engine_v2/tools/fetch_own_models.py`를 실행한다. 모델 파일은 저장소에 포함되지 않는다.
+이번 제출에서는 전북AI를 사용하지 않는다(연동 코드는 있으나 이번 제출에서는 사용하지 않음). JBAI_* 설정은 비워 둔 채 실행한다. 데모 로컬 OCR은 macOS를 포함한 모든 환경에서 own이 기본이다. 합성 시드 도구가 쓰는 고정 판독에는 모델 설치가 필요하지 않다(서버에 올린 파일은 항상 실제 판독을 거친다). 로컬 OCR 자체를 쓰려면 모델을 설치한다. 저장소 루트에서 `pip install -r engine_v2/requirements.txt`와 `python engine_v2/tools/fetch_own_models.py`를 실행한다. 모델 파일은 저장소에 포함되지 않는다.
 
 ```bash
 # 터미널 2 — 프론트엔드
@@ -95,7 +95,7 @@ cd demo/frontend
 npm run dev
 ```
 
-브라우저에서 <http://localhost:5173>을 열면 두배적금 담당자 화면이 나온다. Vite가 `/api` 요청을 8000 포트로 프록시하므로 별도 설정은 없다.
+브라우저에서 <http://localhost:5173>을 열면 두배적금 담당자 화면이 나온다(이 저장소만 띄울 때 Vite 기본 포트). 신청자 저장소 화면을 함께 띄우면 신청자 5173, 담당자 `npm run dev -- --port 5174 --strictPort`로 나눈다(README). Vite가 `/api` 요청을 8000 포트로 프록시하므로 별도 설정은 없다.
 
 ### 담당자 시연 데이터 넣기
 
@@ -119,7 +119,7 @@ DB가 비어 있으면 빈 목록이 표시된다. `?mock=1`로 두배적금 전
 확인용 엔드포인트:
 
 ```bash
-curl http://localhost:8000/api/health     # {"status":"ok"}
+curl http://localhost:8000/api/health     # {"status":"ok","ocr":{"mode":"process","worker":"idle",...}} (판독 실행 상태)
 curl http://localhost:8000/api/programs   # 사업 2종 설정
 ```
 
@@ -224,7 +224,7 @@ npm run build
 
 ## 7. 알아 둘 것
 
-- **판독(OCR)은 단계형 체인**이다. 판독 순서는 시연 고정 응답 → 로컬 OCR → PDF 텍스트다. 전북AI 연동 코드는 있으나 이번 제출에서는 사용하지 않으며 JBAI_* 설정은 비워 둔다.
+- **판독(OCR)은 단계형 체인**이다. 판독 순서는 fixture(서버 실행에서는 항상 꺼짐) → 전북AI(`JBAI_API_KEY`와 `JBAI_ALLOW_REAL_DOCS`를 모두 켰을 때만) → 로컬 OCR(engine_v2) → PDF 텍스트(첫 쪽 글자층) → 상용 스텁이다. 이번 제출에서는 JBAI_* 설정을 비워 두어 전북AI를 부르지 않는다. 모든 판독 뒤에 글자층 글자가 화면에 보이는지 확인한다. 안전장치 목록: [인수인계 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/README.md).
 - 데모 로컬 OCR은 macOS를 포함한 모든 환경에서 own이 기본이다. 기본 선택에서 own 모델 파일이 없을 때만 easyocr로 대체한다. 명시한 own의 모델 누락·해시 오류·추론 오류에는 다른 OCR 엔진으로 대체하지 않는다. own 모델 설치는 macOS에서도 필요하다.
 - `ENGINE_V2_OCR`의 비어 있지 않은 값은 데모 엔진 선택에 우선한다. `off`는 데모 전용이고, `engine_v2.engine.run`과 CLI 선택값은 `own` / `applevision` / `easyocr` / `paddle`이다.
 - **점수는 신청자에게 절대 보이지 않는다**(공고문: "평가결과는 공개하지 않음").

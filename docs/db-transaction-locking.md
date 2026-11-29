@@ -123,8 +123,10 @@ different databases do not coordinate through these transactions; they require a
 separately designed common coordination store or concurrency service. No database
 consolidation is attempted.
 
-No multi-host test, hard-kill/power-loss atomicity, durable upload journal/outbox,
-immutable submitted-original version manifest or crash orphan cleanup is claimed.
+No multi-host test, power-loss atomicity or immutable submitted-original version manifest is claimed.
+Since 11-28 an upload journal (`demo/backend/upload_journal.py`, `.trellis/spec/backend/upload-recovery.md`)
+recovers files left by a hard kill on the next start, and since 11-29 `application_writes` keeps the arrival
+order of uploads across server processes on one host; COMMIT waits up to 1 s (`models.SQLITE_COMMIT_WAIT_MS`).
 A writer that bypasses the protected contract can still violate application
 invariants. The existing process-local officer session/revocation behavior is a
 separate deployment limitation. Do not infer production readiness from synthetic

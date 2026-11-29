@@ -40,6 +40,8 @@ DISPOSITION = "inline"
 
 #: 신청자 접근 검사(applicant_access / generic_access)가 이 요청에 허락한 신청 번호를 남기는 요청 상태 이름.
 #: 담당자 열람은 남기지 않는다(담당자는 모든 원본을 볼 수 있다).
+#: 이 값이 없으면 처리기의 재확인은 하지 않는다. 신청자 경로를 여는 접근 검사를 새로 만들면 반드시 남긴다
+#: (11-29 문서 번호 재사용, tests/test_file_owner_recheck.py, CI 필수).
 AUTHORIZED_APPLICATION = "applicant_authorized_application"
 
 

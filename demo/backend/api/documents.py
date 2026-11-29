@@ -343,15 +343,19 @@ def _refresh_nhis_identity(application_id: int, app: Application, checklist: lis
 
 @serialized_application_write
 @transactional_write
-def _replace_existing(application_id: int, slot_key: str) -> None:
-    """같은 슬롯에 다시 올리면 이전 것을 지운다. 재업로드가 기본 동선이다."""
+def _replace_existing(application_id: int, slot_key: str, *, keep: int | None = None) -> None:
+    """같은 슬롯에 다시 올리면 이전 것을 지운다. 재업로드가 기본 동선이다.
+
+    ``keep``: 방금 넣은 새 행(지우지 않는다). 11-29: 새 행을 **먼저** 넣고 이전 행을 지운다. 이전 행을 먼저 지우면 SQLite가
+    그 번호를 새 행에 다시 준다(가장 큰 번호의 행을 지운 경우) — 신청 화면은 '칸의 문서 번호가 바뀌었는가'로 응답을 놓친
+    업로드가 저장됐는지 판단하고 미리 본 파일을 문서 번호로 묶으므로, 교체된 서류는 반드시 새 번호여야 한다.
+    """
     _require_draft(application_id)
     with get_session() as s:
-        for old in s.exec(
-            select(Document)
-            .where(Document.application_id == application_id)
-            .where(Document.slot_key == slot_key)
-        ).all():
+        query = select(Document).where(Document.application_id == application_id).where(Document.slot_key == slot_key)
+        if keep is not None:
+            query = query.where(Document.id != keep)
+        for old in s.exec(query).all():
             s.delete(old)
         s.commit()
 
@@ -481,7 +485,7 @@ async def _assess_and_save(
                 raise HTTPException(409, "신청 내용이 바뀌었습니다. 서류를 다시 업로드해 주세요.")
             app = current
             _require_draft(application_id)
-            _replace_existing(application_id, req.slot_key)
+            # 새 행을 먼저 넣고 같은 칸의 이전 행을 지운다(교체된 서류가 이전 서류의 번호를 다시 받지 않게: _replace_existing).
             row = _save_row(
                 app,
                 req,
@@ -492,6 +496,7 @@ async def _assess_and_save(
                 [f.as_dict() for f in result.findings],
                 result.status,
             )
+            _replace_existing(application_id, req.slot_key, keep=row.id)
             if req.doc_type in (DocType.NHIS_PAYMENT, DocType.NHIS_QUALIFICATION) or ocr.detected_doc_type in (
                 DocType.NHIS_PAYMENT, DocType.NHIS_QUALIFICATION,
             ):

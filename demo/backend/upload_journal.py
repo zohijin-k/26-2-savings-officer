@@ -38,6 +38,7 @@ import logging
 import os
 import tempfile
 import threading
+import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
@@ -84,11 +85,15 @@ def _own(storage: Path) -> Path:
             return root
         (root / "owners").mkdir(parents=True, exist_ok=True)
         mark = root / "owners" / f"{mine}.lock"
-        for _ in range(5):
+        # 11-29: 같은 id를 쓰는 다른 서버 프로세스는 없지만, 다른 프로세스의 **복구**가 만들어 둔 표시를 잠그기 전에 잠깐
+        # 잡을 수 있다(잠금이 없어 죽은 프로세스의 표시로 보인다). 전에는 그때 업로드가 500으로 실패했다. 복구는 잠금을 쥔
+        # 채로 표시를 지우고 놓으므로, 잠시 기다렸다가 새로 만든다.
+        for _ in range(500):
             handle = os.open(mark, os.O_CREAT | os.O_RDWR, 0o600)
-            if not locks._try_lock(handle):  # 같은 id를 다른 프로세스가 쥐고 있을 수는 없다
+            if not locks._try_lock(handle):
                 os.close(handle)
-                raise RuntimeError("upload journal owner mark is held by another process")
+                time.sleep(.01)
+                continue
             try:  # 만들고 잠그는 사이에 다른 프로세스의 복구가 이 표시를 지웠으면(잠금이 없어 죽은 것으로 보였다) 다시 만든다
                 current = os.stat(mark).st_ino == os.fstat(handle).st_ino
             except FileNotFoundError:
@@ -182,8 +187,31 @@ def settle(pending: Pending) -> None:
     pending.entry.unlink(missing_ok=True)
 
 
+def _referenced(pending: Pending) -> bool:
+    """그 업로드 파일을 가리키는 행이 DB에 있는가. 확인하지 못하면 True(지우지 않는 쪽)."""
+    from sqlmodel import select
+
+    from .models import Document, get_session
+
+    try:
+        relative = pending.path.relative_to(pending.entry.parent.parent).as_posix()
+        spellings = {relative, unicodedata.normalize("NFC", relative), unicodedata.normalize("NFD", relative)}
+        with get_session() as session:
+            return session.exec(select(Document.id).where(Document.file_path.in_(spellings))).first() is not None
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("저장하지 못한 업로드의 행 확인 실패(파일과 항목을 남겨 둠): %s", type(exc).__name__)
+        return True
+
+
 def discard(pending: Pending) -> None:
-    """저장하지 못한 업로드: 그 파일과 판 폴더를 지우고 항목을 없앤다."""
+    """저장하지 못한 업로드: 그 파일과 판 폴더를 지우고 항목을 없앤다.
+
+    11-29: 그 파일을 가리키는 행이 있으면(커밋은 됐는데 그 뒤의 정리에서 예외가 나 '저장 못 함'으로 보인 경우 등) 지우지
+    않는다 — 행이 가리키는 원본은 어떤 경로로도 지우지 않는다. 확인하지 못하면 파일과 항목을 남긴다(다음 기동의 복구가
+    행 유무로 판단한다).
+    """
+    if _referenced(pending):
+        return
     pending.path.unlink(missing_ok=True)
     try:
         pending.directory.rmdir()
@@ -251,12 +279,26 @@ def _row_paths(application_id: int) -> list[str]:
 
 def _inside(storage: Path, relative: str, depth: int) -> Path | None:
     """저장소 기준 상대 경로가 ``documents/<신청번호>/<칸>/<판>/…`` 아래(깊이 ``depth``)를 가리키면 그 실제 경로."""
+    # 11-29: 항목의 경로는 서버가 만든 정규형(`storage/documents/…`, '..'·'.'·빈 마디 없음)이어야 하고, documents 아래 어느
+    # 마디도 심볼릭 링크가 아니어야 한다. 행과의 비교는 항목의 문자열로 하므로, 해석한 경로와 문자열이 다른 항목('..'로 다른
+    # 판 폴더를 가리킴, 링크로 다른 신청 폴더를 가리킴)을 받아들이면 행이 가리키는 파일을 '행 없음'으로 보고 지울 수 있다.
+    raw = relative.replace("\\", "/")
+    pieces = raw.split("/")
+    if raw.startswith("/") or any(piece in ("", ".", "..") for piece in pieces) or pieces[:2] != [storage.name, "documents"]:
+        return None
     documents = (storage / "documents").resolve()
     target = (storage.parent / relative).resolve()
     try:
         parts = target.relative_to(documents).parts
     except ValueError:
         return None
+    if list(parts) != pieces[2:]:
+        return None
+    walk = storage / "documents"
+    for piece in parts:
+        walk = walk / piece
+        if walk.is_symlink():
+            return None
     return storage.parent / relative if len(parts) == depth and _hex32(parts[2]) else None
 
 
@@ -325,15 +367,33 @@ def _recover_delete(storage: Path, entry: Path, record: dict, apply: bool) -> st
 
 def _recover_entry(storage: Path, entry: Path, apply: bool) -> str:
     """죽은 프로세스의 저널 항목 하나. 한 일의 이름을 돌려준다. 판단할 수 없거나 처리 중 오류가 나면 그대로 둔다."""
+    from . import application_writes as locks
+
+    handle = None
     try:
         record = json.loads(entry.read_text(encoding="utf-8"))
         if record.get("version") != 1:
             return "kept_for_audit"
         handler = {"upload": _recover_upload, "delete": _recover_delete}.get(record.get("kind", "upload"))
-        return handler(storage, entry, record, apply) if handler else "kept_for_audit"
+        if handler is None or type(record.get("application_id")) is not int:
+            return "kept_for_audit"
+        # 11-29: 판단(초안인가, 행이 있는가)과 정리를 그 신청의 쓰기 잠금 안에서 한다. 잠금 없이 판단하면, 그 사이 살아 있는
+        # 다른 서버 프로세스가 신청을 제출해도 '초안'으로 보고 제출된 신청의 저장소를 바꿀 수 있었다. 잠금은 기다리지 않는다:
+        # 다른 프로세스가 그 신청을 쓰는 중이면(긴 판독일 수 있다) 이번에는 손대지 않고, 소유 표시를 남겨 다음 복구가 다시 본다.
+        if apply:
+            handle = locks._open(locks._key(record["application_id"]))
+            if not locks._try_lock(handle):
+                os.close(handle)
+                handle = None
+                return "application_busy_kept"
+        return handler(storage, entry, record, apply)
     except Exception as exc:  # noqa: BLE001 - 한 항목의 문제가 나머지 복구를 막지 않는다
         _log.warning("업로드 저널 항목을 처리하지 못해 그대로 둠: %s", type(exc).__name__)
         return "kept_for_audit"
+    finally:
+        if handle is not None:
+            locks._unlock(handle)
+            os.close(handle)
 
 
 def recover(storage: Path, *, apply: bool = True) -> dict[str, int]:
@@ -370,10 +430,19 @@ def recover(storage: Path, *, apply: bool = True) -> dict[str, int]:
                 count("live_owner_skipped")
                 continue
             try:
+                # 11-29: 잠근 파일이 아직 그 이름의 파일인가. 다른 복구가 이 표시를 지운 뒤 주인(살아 있는 프로세스)이 새로
+                # 만들었으면, 잠긴 것은 옛 파일이고 주인은 새 파일을 쥐고 있다 → 죽은 것으로 보면 살아 있는 업로드를 지운다.
+                try:
+                    current = os.stat(mark).st_ino == os.fstat(handle).st_ino
+                except FileNotFoundError:
+                    current = False
+                if not current:
+                    count("owner_mark_replaced_skipped")
+                    continue
                 resolved = True
                 for entry in sorted(root.glob(f"{owner}-*.json")):
                     action = _recover_entry(storage, entry, apply)
-                    resolved &= action != "kept_for_audit"
+                    resolved &= action not in ("kept_for_audit", "application_busy_kept")
                     count(action)
                 for partial in root.glob(f"{owner}-*.tmp"):  # 항목을 쓰다 죽었다: 저장소에는 아직 아무것도 없다
                     if apply:
@@ -384,6 +453,12 @@ def recover(storage: Path, *, apply: bool = True) -> dict[str, int]:
                         if apply:
                             staged.unlink(missing_ok=True)
                         count("staged_body_removed")
+                if apply and resolved and os.name != "nt":
+                    # 11-29: 표시는 잠금을 쥔 채로 지운다. 놓은 뒤에 지우면, 그 사이 같은 이름을 새로 만들어 잠근 살아 있는
+                    # 주인의 표시를 지울 수 있다(주인은 소유 표시 없이 업로드를 계속하고, 남은 것은 영영 정리되지 않는다).
+                    mark.unlink(missing_ok=True)
+                    known.discard(owner)
+                    resolved = False  # 이미 지웠다(아래에서 다시 지우지 않는다)
             except OSError as exc:
                 resolved = False
                 _log.warning("업로드 저널 복구 중 파일 오류: %s", type(exc).__name__)
@@ -391,7 +466,7 @@ def recover(storage: Path, *, apply: bool = True) -> dict[str, int]:
                 locks._unlock(handle)
         finally:
             os.close(handle)
-        if apply and resolved:  # 표시는 핸들을 닫은 뒤에 지운다(윈도우는 열린 파일을 지우지 못한다)
+        if apply and resolved:  # 윈도우: 열린 파일은 지우지 못하므로 핸들을 닫은 뒤에 지운다
             try:
                 mark.unlink(missing_ok=True)
                 known.discard(owner)

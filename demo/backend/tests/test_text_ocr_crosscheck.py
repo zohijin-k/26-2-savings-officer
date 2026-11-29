@@ -247,6 +247,34 @@ def test_test_double_reader_is_not_used(tmp_path, monkeypatch):
     assert result.confidence == 1.0
 
 
+def test_page_without_marker_is_not_compared(tmp_path, monkeypatch):
+    """쪽표기를 못 읽은 쪽은 쪽표기자료에 null로 온다. 그 항목은 건너뛴다(11-30 실측: TypeError로 확인 불가가 되던 결함)."""
+    _with_shown(monkeypatch, tmp_path, lambda p: _pdf(p, _words()))
+    fields = {"발급일": "2026-03-03", "쪽표기자료": '{"markers": [[1, 1], null], "confidence": 0.0}'}
+    assert localocr.text_values_not_shown(_pdf(tmp_path / "plain.pdf", _words()), fields, "own") == []
+
+
+@pytest.mark.parametrize("raw, shown", [("10/10", "1 0/10"), ("1 / 1", "1 / 1"), ("1 /3", "1 /3")])
+def test_ocr_spacing_inside_a_page_marker_is_ignored(raw, shown):
+    assert localocr._shows_same("mark", raw, shown)
+
+
+def test_wider_context_is_tried_before_calling_it_different(tmp_path, monkeypatch):
+    """첫 둘레에서 못 읽은 값도 넓은 둘레에서 같게 보이면 대조 통과. 두 둘레 모두 다르면 불일치."""
+    monkeypatch.setenv("ENGINE_V2_OCR", "own")
+    contexts = []
+
+    def shown_at(page, rect, engine, context=localocr._SHOWN_CONTEXTS[0]):
+        contexts.append(context)
+        return "" if context == localocr._SHOWN_CONTEXTS[0] else "2026년 03월 03일"
+    monkeypatch.setattr(localocr, "_shown_at", shown_at)
+    path = _pdf(tmp_path / "plain.pdf", _words())
+    assert localocr.text_values_not_shown(path, {"발급일": "2026-03-03"}, "own") == []
+    assert set(contexts) == set(localocr._SHOWN_CONTEXTS)
+    monkeypatch.setattr(localocr, "_shown_at", lambda *a, **k: "2025년 12월 01일")
+    assert localocr.text_values_not_shown(path, {"발급일": "2026-03-03"}, "own") == ["issue"]
+
+
 def test_marker_inside_a_date_is_not_a_page_marker():
     """'2026/01/03' 안의 '01/03'처럼 날짜 조각은 쪽표기 자리로 보지 않는다(앞뒤가 숫자가 아닐 때만)."""
     assert [(m[1], m[2]) for m in localocr._TEXT_MARK.finditer("2026/01/03 1 / 3")] == [("1", "3")]

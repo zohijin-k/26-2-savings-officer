@@ -359,11 +359,15 @@ def _ocr_crop(page, clip, engine: str) -> list[tuple[object, str]]:
                           clip.x0 + w.bbox_px[2] / sx, clip.y0 + w.bbox_px[3] / sy), w.text) for w in words]
 
 
-def _shown_at(page, rect, engine: str) -> str:
-    """rect 자리에 사람이 보는 글자: 둘레를 넉넉히(글자 높이 가로 2배·세로 1배) 잘라 OCR하고, rect와 겹치는 단어만 x 순서로 잇는다.
+#: OCR할 둘레(글자 높이의 가로·세로 배수). 첫 판으로 같은 값이 보이지 않으면 더 넓게 한 번 더 읽는다(아래 _shows).
+_SHOWN_CONTEXTS = ((2, 1), (4, 2))
+
+
+def _shown_at(page, rect, engine: str, context=_SHOWN_CONTEXTS[0]) -> str:
+    """rect 자리에 사람이 보는 글자: 둘레를 넉넉히(글자 높이 × context) 잘라 OCR하고, rect와 겹치는 단어만 x 순서로 잇는다.
     딱 맞게 자르면 검출기가 글자를 놓치거나 잘못 읽는다(실측: '1/1' → '77'). 겹치는 단어만 보므로 옆 줄 글자는 섞이지 않는다."""
     h = max(rect.height, 4.0)
-    clip = (rect + (-2 * h, -h, 2 * h, h)) & page.rect
+    clip = (rect + (-context[0] * h, -context[1] * h, context[0] * h, context[1] * h)) & page.rect
     if clip.is_empty:
         return ""
     words = []
@@ -377,11 +381,17 @@ def _shown_at(page, rect, engine: str) -> str:
 def _shows_same(kind: str, raw: str, shown: str) -> bool:
     if kind == "name":
         return raw in re.sub(r"\s", "", shown)
-    if kind == "mark":
+    if kind == "mark":  # 띄어 쓴 쪽표기('1 / 1')와 숫자 사이에 끼는 공백('1 0/10')은 OCR이 공백을 넣은 것이다
         want = tuple(int(n) for n in re.findall(r"\d+", raw))
-        return any((int(m[1]), int(m[2])) == want for m in _TEXT_MARK.finditer(shown))
+        return any((int(m[1]), int(m[2])) == want for m in _TEXT_MARK.finditer(re.sub(r"\s", "", shown)))
     digits = re.sub(r"\D", "", raw)
     return bool(digits) and digits in re.sub(r"\D", "", shown)
+
+
+def _shows(kind: str, raw: str, page, rect, engine: str) -> bool:
+    """그 자리에 같은 값이 보이는가. 첫 둘레에서 아니면 넓은 둘레로 한 번 더 — 작은 단독 글자('1 / 1', '1 /3')를 검출기가 놓치던
+    정상 초본(11-30 실측 3건)을 위해서다. 짜 맞춘 PDF는 두 둘레 모두 다른 값이 보이므로 그대로 잡힌다."""
+    return any(_shows_same(kind, raw, _shown_at(page, rect, engine, context)) for context in _SHOWN_CONTEXTS)
 
 
 def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> list[str]:
@@ -414,7 +424,8 @@ def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> li
         marks = json.loads(fields.get("쪽표기자료") or "{}").get("markers") or []
     except (ValueError, AttributeError):
         marks = []
-    values += [("mark", (int(n), int(total))) for n, total in marks]
+    # 쪽표기를 못 읽은 쪽은 null로 온다(그 쪽은 다른 규칙이 확인필요로 보낸다) — 대조할 값이 없다.
+    values += [("mark", (int(m[0]), int(m[1]))) for m in marks if isinstance(m, (list, tuple)) and len(m) == 2]
     if not values:
         return []
     differ: list[str] = []
@@ -437,7 +448,7 @@ def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> li
         if sum(len(places) for _, places in found) > MAX_TEXT_OCR_PLACES:
             raise TextOcrUnchecked("PLACES")
         for kind, places in found:
-            if any(not _shows_same(kind, raw, _shown_at(page, rect, engine)) for page, raw, rect in places):
+            if any(not _shows(kind, raw, page, rect, engine) for page, raw, rect in places):
                 differ.append(kind)
     return differ
 

@@ -53,6 +53,8 @@
 - 글자층 초본 판독 경계(11-27, `resident-scan-completeness.md` '글자층·그림 혼합 PDF'): 첫 쪽 글자층이 초본이어도 그림·숨은
   글자·보이는 글자 없는 쪽이 하나라도 있으면(`raster_content_pages`, 면적 기준 없음) 모든 쪽을 300dpi 렌더 OCR로 읽고
   (`RENDER_RETRY:TEXT_RASTER_CONTENT`), 그림 없는 글자층 초본에는 모든 쪽 쪽표기를 붙인다(`_with_text_page_markers`).
+  11-29: 보이지 않아 글자층이 버리는 글자(crop box·쪽 밖·클립 경로)가 있는 쪽도 그런 쪽으로 보고(`_CLIPPED_TEXT`), 띄어 쓴
+  쪽표기 `1 / 3`은 글자층 단어 조각을 합쳐 읽는다(`_join_page_marks`).
 - 자원 보호(11-27, `ocr-resource-limits.md`): 쪽 그림은 읽을 차례에 만들고 놓는다(`render_pages` 컨텍스트 관리자,
   `run_ocr_pages`의 늦은 쪽 입력, 작업 수 × 2쪽까지만 앞서 만듦). 쪽 그림을 만들 때마다 MuPDF 전역 캐시를 비우고, 세션은
   CPU arena를 쓰지 않는다(`own.CPU_MEM_ARENA`). OCR 쪽 수 30·쪽당 6,000만 화소·문서 2.7억 화소·판독 180초를 넘는 문서는

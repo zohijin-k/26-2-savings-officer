@@ -82,16 +82,41 @@ _CLASS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _RASTER_KINDS = ("fill-image", "fill-imgmask")
 _HIDDEN_TEXT_KINDS = ("ignore-text",)
 _VISIBLE_TEXT_KINDS = ("fill-text", "stroke-text")
+#: 11-29: get_bboxlog 종류가 아닌 표시. 쪽에 그린 글자 중 보이지 않아 글자층 단어(get_text)가 버리는 글자가 있다 —
+#: 보이는 영역(crop box) 밖·쪽(media box) 밖에 그렸거나 클립 경로로 가린 글자. 쪽을 잘라(crop) 아래 이력 줄이 화면에서
+#: 사라진 초본은 남은 줄만 글자층으로 읽혀 PASS였다.
+_CLIPPED_TEXT = "text-clipped-from-view"
 
 
 def _page_draw_kinds(path: Path) -> list[set[str]]:
-    """쪽마다 그리는 항목 종류 (PyMuPDF get_bboxlog). 내용·좌표는 읽지 않는다. 암호 PDF는 빈 목록."""
+    """쪽마다 그리는 항목 종류 (PyMuPDF get_bboxlog). 내용·좌표는 읽지 않는다. 보이지 않아 글자층이 버리는 글자가
+    있는 쪽에는 ``_CLIPPED_TEXT``를 더한다. 암호 PDF는 빈 목록."""
     import pymupdf
 
     with pymupdf.open(path) as document:
         if document.needs_pass:
             return []
-        return [{kind for kind, _ in page.get_bboxlog()} for page in document]
+        kinds_per_page = []
+        for page in document:
+            kinds = {kind for kind, _ in page.get_bboxlog()}
+            if _clipped_text_chars(page, pymupdf):
+                kinds.add(_CLIPPED_TEXT)
+            kinds_per_page.append(kinds)
+        return kinds_per_page
+
+
+def _clipped_text_chars(page, pymupdf) -> int:
+    """보이지 않아 글자층 단어에서 빠지는 글자 수 (글자 수만 센다, 내용은 남기지 않는다).
+
+    잘라 내지 않은 전체(무한 영역, 클립 경로·media box로 자르지 않음)의 글자 수에서 기본 글자층 단어(보이는 영역 안,
+    클립 적용)의 글자 수를 뺀다. 좌표를 직접 비교하지 않으므로 회전·media box 원점·UserUnit에 영향받지 않는다
+    (11-29 실측: 회전 0~270 × 위·아래·옆 자르기·여백만 자르기, 원점이 0이 아닌 media box, UserUnit 2, 클립 경로).
+    """
+    words = pymupdf.TEXTFLAGS_WORDS
+    unclipped = page.get_text("words", flags=words & ~pymupdf.TEXT_CLIP & ~pymupdf.TEXT_MEDIABOX_CLIP,
+                              clip=pymupdf.INFINITE_RECT())
+    visible = page.get_text("words", flags=words)
+    return max(0, sum(len(w[4]) for w in unclipped) - sum(len(w[4]) for w in visible))
 
 
 def raster_content_pages(path: Path) -> list[int]:
@@ -102,10 +127,12 @@ def raster_content_pages(path: Path) -> list[int]:
     그림 내용이 있는 쪽으로 본다. 면적 기준은 쓰지 않는다(작은 그림도 표 한 부분을 담을 수 있다):
       - 그림(래스터·마스크)을 그린다 (크기 무관, 직인·바코드 그림도 포함 → 담당자 확인 쪽으로 기운다),
       - 보이지 않게 그린 글자가 있다 (숨은 글자층),
+      - 보이지 않아 글자층이 버리는 글자가 있다 (11-29: crop box·쪽 밖·클립 경로로 잘라 낸 줄 — 글자층은 잘린 아래
+        이력을 돌려주지 않아 쪽표기 1/1만 남은 채 PASS였다),
       - 보이는 글자가 하나도 없다 (빈 쪽·윤곽선으로 그린 글자 포함).
     """
     return [index for index, kinds in enumerate(_page_draw_kinds(path))
-            if kinds & {*_RASTER_KINDS, *_HIDDEN_TEXT_KINDS} or not kinds & set(_VISIBLE_TEXT_KINDS)]
+            if kinds & {*_RASTER_KINDS, *_HIDDEN_TEXT_KINDS, _CLIPPED_TEXT} or not kinds & set(_VISIBLE_TEXT_KINDS)]
 
 
 def page_has_hidden_text(path: Path) -> bool:
@@ -952,6 +979,37 @@ def _merge_image_heuristics(result: OcrResult, path: Path) -> None:
         result.image_quality = min(result.image_quality, img.image_quality)
 
 
+#: 11-29: 띄어 쓴 쪽표기 '1 / 3'을 글자층 단어로 합친 모양. 추출기 PAGE_NO는 OCR 한 줄 상자처럼 한 단어여야 읽는다.
+_SPLIT_PAGE_MARK = re.compile(r"\d{1,2}/\d{1,2}")
+#: 합칠 수 있는 조각: 슬래시 앞 숫자('1', '1/'), 슬래시 뒤 숫자('/3'), 슬래시('/'). 이미 온전한 '1/3'은 조각이 아니다.
+_PAGE_MARK_PIECE = re.compile(r"\d{1,2}/?|/\d{1,2}|/")
+
+
+def _join_page_marks(words: list) -> list:
+    """같은 글자줄에서 이어진 쪽표기 조각 2~3개를 이으면 'n/N'이 되는 경우(예: '1' '/' '3', '1' '/3')만 한 단어로 합친다.
+
+    글자층 단어(get_text("words"))는 공백에서 나뉘므로 '1 / 3' 쪽표기가 세 단어가 되어 쪽표기를 하나도 못 읽었고,
+    3쪽 중 첫 쪽만 남긴 글자층 초본이 쪽표기 없는 서식처럼 PASS였다(verification-handoff-20261129). OCR은 한 줄을 한
+    상자로 읽어 같은 표기를 읽는다. 다른 단어와 이미 온전한 쪽표기('1/3' 뒤의 '2' 등)는 그대로 둔다.
+    """
+    out, index = [], 0
+    while index < len(words):
+        for size in (3, 2):
+            group = words[index:index + size]
+            if (len(group) == size and len({tuple(word[5:7]) for word in group}) == 1
+                    and all(_PAGE_MARK_PIECE.fullmatch(word[4]) for word in group)
+                    and _SPLIT_PAGE_MARK.fullmatch("".join(word[4] for word in group))):
+                out.append((min(word[0] for word in group), min(word[1] for word in group),
+                            max(word[2] for word in group), max(word[3] for word in group),
+                            "".join(word[4] for word in group), *group[0][5:]))
+                index += size
+                break
+        else:
+            out.append(words[index])
+            index += 1
+    return out
+
+
 def _text_layer_pages(path: Path) -> list:
     """모든 쪽을 글자층 단어로만 만든다(OCR 없음). engine._load_pages의 글자층 쪽과 같은 300dpi 좌표계.
 
@@ -970,7 +1028,8 @@ def _text_layer_pages(path: Path) -> list:
                               pixel_size=(round(page.rect.width * scale), round(page.rect.height * scale)),
                               text=mask_rrn(page.get_text("text")).strip())
             words = [OcrWord(text, 1.0, (x0 * scale, y0 * scale, x1 * scale, y1 * scale))
-                     for x0, y0, x1, y1, text, *_ in page.get_text("words", sort=True) if text.strip()]
+                     for x0, y0, x1, y1, text, *_ in _join_page_marks(page.get_text("words", sort=True))
+                     if text.strip()]
             pages.append((image, V2OcrResult("text_layer", words)))
     return pages
 

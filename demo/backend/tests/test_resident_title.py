@@ -19,7 +19,8 @@ def test_coordinate_fallback_reaches_resident_extraction(tmp_path, monkeypatch, 
     assert pdftext.classify(words.text) is None
     original = list(localocr._import_v2())
     if text_layer:
-        path = text_pdf(tmp_path / 'arbitrary.pdf', [(10, 20, '가상자료 ' * 50)])
+        # 11-29: filler lines stay on the page (a line running off the page edge is now content the reader cannot see).
+        path = text_pdf(tmp_path / 'arbitrary.pdf', [(10, 20 + 3 * i, '가상자료 ' * 10) for i in range(5)])
         original[8] = lambda *args: [(page, words)]
     else:
         from PIL import Image

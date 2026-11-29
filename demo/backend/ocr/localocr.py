@@ -282,6 +282,10 @@ def unshown_text_pages(path: Path) -> list[int]:
 TEXT_OCR_CHECK_DPI = 300
 TEXT_OCR_MISMATCH = "TEXT_OCR_MISMATCH"    # 판정에 쓴 글자층 값 자리를 렌더링해 읽으면 다른 값이다(뒤에 :issue,name,birth,mark)
 TEXT_OCR_UNCHECKED = "TEXT_OCR_UNCHECKED"  # 그 대조를 끝내지 못했다(값 위치를 못 찾음, 쪽 한도, OCR 오류)
+#: 대조할 자리 수 상한. 정상 초본은 쪽마다 약 6곳(실측: 발급일 1, 성명 2, 생년월일 2, 쪽표기 1 — 20쪽 121곳)이라 OCR 쪽 한도 30쪽이면
+#: 180곳쯤이다. 글자층에 같은 값을 수천 번 넣으면 자리마다 OCR을 돌려 판독 자리를 시한까지 붙잡으므로, 쪽당 8곳을 넘으면 OCR 없이
+#: TEXT_OCR_UNCHECKED:PLACES(담당자 확인). 한 자리 OCR은 약 35ms(M2) — 상한까지 가도 10초 안쪽.
+MAX_TEXT_OCR_PLACES = 8 * 30
 _TEXT_DATE = re.compile(r"((?:19|20)\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?")
 _TEXT_RRN_FRONT = re.compile(r"(\d{6})\s*-\s*[\d*]")
 _TEXT_MARK = re.compile(r"(?=(?<![\d/])(\d{1,2})\s*/\s*(\d{1,2})(?![\d/]))")  # 날짜 조각(2026/01/03)은 쪽표기가 아니다
@@ -389,7 +393,8 @@ def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> li
     여기서는 판정에 쓰는 값 — 발급일(issue), 초본 신청인 성명(name)·생년월일(birth), 쪽표기(mark) — 이 글자층에 나오는 **모든**
     자리를 TEXT_OCR_CHECK_DPI로 그려 같은 OCR 엔진으로 읽고, 그 자리에 그 값이 보여야 한다. 하나라도 다르면 그 종류를 돌려준다.
     OCR 결과로 PASS를 만들지 않는다(대조가 맞아도 글자층 판독을 그대로 둘 뿐) — OCR 오독은 담당자 확인으로만 이어진다.
-    판정값이 있는데 글자층에서 그 자리를 하나도 못 찾거나, 쪽 수가 OCR 쪽 한도를 넘으면 TextOcrUnchecked(코드).
+    판정값이 있는데 글자층에서 그 자리를 하나도 못 찾거나, 자리가 MAX_TEXT_OCR_PLACES를 넘거나, 쪽 수가 OCR 쪽 한도를 넘으면
+    TextOcrUnchecked(코드)·OcrWorkloadExceeded.
     판정 규칙(발급일 기준일·본인 대조)은 사업마다 다르지만, 이 대조는 '판정에 쓴 글자 = 보이는 글자'라는 공통 판독 일관성이다.
     문서 진위(보이는 글자 자체를 고친 PDF)는 이 대조로 알 수 없다. 시험: demo/backend/tests/test_text_ocr_crosscheck.py.
     """
@@ -423,13 +428,17 @@ def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> li
             # 읽는 것처럼 글자가 바로 선 그림을 OCR한다 — 회전한 쪽을 그대로 자르면 자리가 어긋나 정상 초본이 대조에 실패했다.
             if page.rotation:
                 page.set_rotation(0)
+        found = []
         for kind, value in values:
             places = [(page, raw, rect) for page in document for raw, rect in _value_places(page, kind, value, pymupdf)]
             if not places:
                 raise TextOcrUnchecked(f"UNLOCATED_{kind.upper()}")
+            found.append((kind, places))
+        if sum(len(places) for _, places in found) > MAX_TEXT_OCR_PLACES:
+            raise TextOcrUnchecked("PLACES")
+        for kind, places in found:
             if any(not _shows_same(kind, raw, _shown_at(page, rect, engine)) for page, raw, rect in places):
-                if kind not in differ:
-                    differ.append(kind)
+                differ.append(kind)
     return differ
 
 

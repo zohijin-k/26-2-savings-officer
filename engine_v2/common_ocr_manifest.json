@@ -32,6 +32,7 @@
     "ENGINE_ENV": "aa4a996aff11740bb18697aa5fdc520956184f5a0de02b9d6047b238dbf7f13e",
     "GENERIC_CONFIDENCE_CAP": "298a41c7c64f3bed3f220c27aa3ee7d2025214dab4698052bbae437d8b536bd6",
     "LocalOcr": "bc69fcea1587c0e09fe6220aa7b241d664318cff27fec60a43847dbb8ecc0e39",
+    "MAX_TEXT_OCR_PLACES": "a5f3fb30e5bcc64f1c20b987be880b27e9c56491db6ba8976937af1dd0cde978",
     "NAME": "3df6491815fe08d9490f6c6e0d896c4c58c16e2aa521d43757ed7a6ebcb09c6a",
     "RENDER_RETRY_DPI": "46d5ae50821257faf4094d45f7ac865892f7661d0ef01bfac08222989acf9c24",
     "RETRY_CODES": "27bd582e3b8df619df3feee8adcc5868790ee5f385fa084634d4c04979ffa7de",
@@ -102,7 +103,7 @@
     "preload_own": "77429cec333d68d2902c448ab139c7d8b9eb5d676ffc657a676135b540c248eb",
     "raster_content_pages": "0ea7e03a080694a80b4ecee978c021bd6dabd6f8099866403ffbd0d2aad9e7aa",
     "render_pages": "994a1089f13ff45b4b10b32d8b6dae2d2453e5f58ca0d501cb624cf2406d0c98",
-    "text_values_not_shown": "daa21bf94f34ad9ead7cde74318b490902b0c95d55e2f97676a20fed69983931",
+    "text_values_not_shown": "3aed3444beb629c6f8e9a75341ad290a0f6830624d227f4e954a631aa177fceb",
     "unshown_text_pages": "c6ca79441baab8864bd15ad42930df63cdbb1adc3a37466de515b188d1226fd2",
     "workload_message": "6f5883b4d413278cda7601f5bed272e7901419785732fc133d1edb23619886eb"
    },

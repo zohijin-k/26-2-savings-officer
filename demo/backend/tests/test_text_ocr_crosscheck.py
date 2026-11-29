@@ -223,6 +223,17 @@ def test_missing_file_is_not_opened(monkeypatch):
     assert result.confidence == 1.0
 
 
+def test_too_many_places_goes_to_review_without_ocr(tmp_path, monkeypatch):
+    """글자층에 같은 값을 아주 많이 넣은 PDF는 자리마다 OCR하지 않는다(판독 자리를 시한까지 붙잡지 않게) — 확인필요."""
+    monkeypatch.setenv("ENGINE_V2_OCR", "own")
+    monkeypatch.setattr(localocr, "_ocr_crop", lambda *a: pytest.fail("must not OCR"))
+    words = _words() + [T.wd(7.0, 60.0 + (i % 30) * 0.6, sample.NAME, 1.0, 10) for i in range(localocr.MAX_TEXT_OCR_PLACES)]
+    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, engine="pdftext",
+                       fields={"초본신청인성명": sample.NAME})
+    _cap_text_ocr_mismatch(result, str(_pdf(tmp_path / "many.pdf", words)))
+    assert result.confidence == 0.4 and result.fallback_reason == "TEXT_OCR_UNCHECKED:PLACES"
+
+
 def test_test_double_reader_is_not_used(tmp_path, monkeypatch):
     """시험이 own 판독기를 가짜로 바꿔 끼운 프로세스에서는 대조하지 않는다(가짜는 그림과 무관한 단어를 돌려준다)."""
     from engine_v2.pipeline import ocr as v2ocr

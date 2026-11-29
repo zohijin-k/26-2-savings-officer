@@ -1,11 +1,11 @@
 """Tier3 — 상용 Document AI 스텁.
 
-스캔 이미지(jpg/png)는 텍스트 레이어가 없어 Tier2가 읽지 못한다. 실서비스라면
-Upstage Document AI나 네이버 클로바 OCR을 여기에 붙인다. 데모에서는 **인터페이스만**
-정의한다 (부모 prd.md C3: 상용 OCR API는 비목표).
+스캔 PDF는 앞 계층(LocalOcr)이 OCR로 읽고, 결과가 없을 때만 여기에 온다. 이미지(jpg/png)는 Tier2가 신뢰도 0 결과를
+돌려 체인이 끝나므로 여기에 오지 않는다(이미지도 받게 하려면 Tier2 이미지 처리와 순서를 함께 바꾼다). 실서비스라면
+Upstage Document AI나 네이버 클로바 OCR을 여기에 붙인다. 데모에서는 **인터페이스만** 정의한다 (부모 prd.md C3: 상용 OCR API는 비목표).
 
-키가 없으면 `read`가 조용히 None을 돌려주고, 폴백 체인이 신뢰도 0으로 마감한다.
-그 결과 엔진이 NEEDS_REVIEW를 내고 담당자 큐로 간다 — 데모가 멈추지 않는다.
+키가 없으면 `read`가 None, 키가 있어도 `_call_api`가 NotImplementedError라 read_document가 조용히 건너뛴다.
+어느 쪽이든 결과가 없으면 신뢰도 0 → NEEDS_REVIEW → 담당자 큐로 간다 — 데모가 멈추지 않는다.
 """
 
 import os

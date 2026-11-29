@@ -7,8 +7,8 @@
 
 암호 여부(`needs_pass`)도 여기서 즉시 잡힌다 — 공고문이 직접 지목한 미비 사유다.
 
-이미지(jpg/png)는 텍스트 레이어가 없으므로 여기서는 화면 캡처 휴리스틱과 화질
-추정만 하고 판독은 Tier3에 넘긴다.
+이미지(jpg/png)는 텍스트 레이어가 없으므로 여기서는 화면 캡처 휴리스틱과 화질 추정만 한 신뢰도 0 결과를 돌려준다(→ 담당자 확인).
+이미지 판독은 앞 계층(LocalOcr, Tier1.5)이 맡고, 이 결과가 나오면 체인이 끝나 Tier3에는 가지 않는다.
 
 공통 OCR 혼합 파일: read_page_text·VIEWING_COPY_*·viewing_copy_note·mark_viewing_copy(두배적금 '열람용' 정책) 밖의
 최상위 블록은 두 저장소에서 같아야 한다(common_ocr_parity.MIXED).
@@ -384,7 +384,8 @@ def _read_pdf(path: Path) -> OcrResult | None:
         page = doc[0]
         text = mask_rrn(page.get_text())
         if not _squeeze(text):
-            # 텍스트 레이어가 없다 = 스캔 이미지 PDF. Tier3 몫.
+            # 텍스트 레이어가 없다 = 스캔 이미지 PDF. OCR은 앞 계층(LocalOcr)이 맡는다 — 여기까지 왔으면 OCR 엔진이 없거나
+            # 서식을 찾지 못한 것이다(다음은 상용 스텁뿐).
             return None
 
         result = read_page_text(text, page, 0)
@@ -463,6 +464,10 @@ def split_pdf_pages(file_path: str, out_dir: Path, stem: str) -> list[tuple[int,
 
     공고문은 "1개의 파일로 압축하여 올려야 함"을 요구한다. 신청자가 기존 방식대로
     합쳐 올린 경우에도 슬롯별로 자동 배정되게 하려면 페이지 단위로 나눠야 한다.
+
+    운영 호출자 없음: 유일한 호출자 api/documents._upload_merged는 연결되어 있지 않다(자동·병합 업로드는 400). 각 쪽을 글자층
+    판독(read_page_text)으로만 읽어 OCR·쪽표기 확인·스캔 안전장치·글자층 화면 일치·판독 격리·작업량 한도를
+    모두 거치지 않는다. 다시 연결하지 말고, 필요하면 read_document 경로로 새로 만든다(capstone handoff/09 '코드 정리 후보').
 
     반환: [(페이지 번호, 쪼갠 파일 경로, 판독 결과), ...]
     """

@@ -1,4 +1,9 @@
-"""주민등록표 초본 추출기 (레퍼런스 구현).
+"""주민등록표 초본 추출기 — 두 백엔드가 쓰는 운영 판독 코드(공통 OCR, manifest 대상).
+
+이력 순번(history_numbers)·빈 표(history_empty_page)·후속 표 문제(history_table_issues)·이력 끝 근거(history_end)는
+localocr._from_resident의 주소이력불확실사유(→ ADDRESS_HISTORY_INCOMPLETE, 확인필요)의 근거다. 확인하지 못한 것은 추정으로
+채우지 않고 신호로 남긴다. 시험: demo/backend/tests/test_resident_history_incomplete.py (CI 필수),
+engine_v2/tests/test_resident_abstract.py·test_p2_resident.py (engine 시험 — CI 밖, 전체 pytest).
 
 실측 레이아웃 (2026-11-10, 정부24 초본 브라우저 인쇄본, Apple Vision OCR) — 좌표는 페이지 대비 %
   y≈3      문서확인번호 ####-####-####-#####  /  우측 x≈79 쪽번호 "n/N"

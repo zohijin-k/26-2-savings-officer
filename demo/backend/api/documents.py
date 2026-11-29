@@ -3,8 +3,10 @@
 두배적금은 **보완 요청이 없는 사업**이다. 제출 후에 미비를 알려주면 이미 늦다.
 업로드 판정은 원래대로 저장하고, 신청자에게는 업로드 완료 또는 지정된 재업로드 사유만 돌려준다.
 
-판정 로직은 `rules/doc_check.py`(엔진 단건 검사 재사용)에, 판독은 `ocr/`의 3계층
-폴백 체인에 맡긴다. 여기서는 파일을 받아 저장하고 둘을 이어붙이는 일만 한다.
+판정 로직은 `rules/doc_check.py`(엔진 단건 검사 재사용)에, 판독은 `ocr.read_document`의 판독 계층(fixture[서버에서 꺼짐] →
+전북AI[설정 시] → LocalOcr → PdfText → 상용 스텁)에 맡긴다. 판독은 `ocr_gate`의 판독 차례·격리된 작업 프로세스
+(`isolated_reader`)에서 돌고, 저장은 업로드 저널(`upload_journal`)과 신청 쓰기 순서(`application_writes`) 안에서 한다.
+여기서는 파일을 받아 저장하고 둘을 이어붙이는 일만 한다.
 """
 
 import re
@@ -51,10 +53,11 @@ router = APIRouter(prefix="/api/applications", tags=["documents"])
 
 DOCUMENTS = STORAGE / "documents"
 
-#: 병합 PDF 자동 분리를 요청하는 슬롯 키.
+#: 예전 병합 PDF 자동 분리 업로드의 슬롯 키. 지금은 이 값(또는 빈 값)으로 올리면 처리 전에 400으로 거절한다
+#: (upload_document; 시험 officer test_auto_upload_rejection / youth test_auto_upload_policy, CI 필수). _upload_merged는 호출 경로가 없다.
 AUTO_SLOT = "auto"
 
-#: 파일명에서 경로 구분자와 제어문자를 제거한다. fixture 매칭을 위해 원래 이름은 유지한다.
+#: 파일명에서 경로 구분자와 제어문자를 제거한다. 원래 이름은 담당자 화면 표시와 합성 시험의 fixture 키 대조를 위해 유지한다(서버에서는 fixture가 꺼져 있다).
 _UNSAFE = re.compile(r"[\\/:*?\"<>|\x00-\x1f]")
 
 
@@ -416,8 +419,8 @@ async def _assess_and_save(
     reading: ocr_gate.OcrTicket,
 ) -> dict[str, Any]:
     """본문을 받아 저장소에 두고, 판독·판정(작업 스레드)한 뒤 초안 상태를 다시 확인해 한 번에 저장한다."""
-    # Keep the original basename for the fixture/reader contract, but stage
-    # each version in a unique directory so existing bytes are never overwritten.
+    # Keep the original basename (officer display; fixture keys in synthetic tests only — fixture OCR is off in the
+    # server), but stage each version in a unique directory so existing bytes are never overwritten.
     staged = await _receive_upload(file)
     pending = None
     try:
@@ -425,7 +428,8 @@ async def _assess_and_save(
         dest_dir = DOCUMENTS / app.application_no / req.slot_key / uuid4().hex
         name = _safe_name(file.filename or "upload")
         # 11-28: 저장소에 무엇이든 만들기 전에 저널 항목을 남긴다. 저장 전에 서버가 강제 종료되면 다음 기동이 이 항목을
-        # 근거로 행 없는 파일을 지운다(upload_journal). 항목은 커밋 뒤, 또는 아래의 정리 뒤에 없어진다.
+        # 근거로 행 없는 파일을 지운다(upload_journal, 초안 신청만). 항목은 행 커밋 **직전**(같은 트랜잭션의 마지막 일, 아래 settle)
+        # 또는 저장하지 못했을 때의 정리(discard) 뒤에 없어진다 — 커밋 뒤로 옮기지 않는다(upload_journal.settle 설명).
         pending = upload_journal.begin(STORAGE, application_id=application_id, application_no=app.application_no,
                                        slot_key=req.slot_key, directory=dest_dir, name=name)
         dest_dir.mkdir(parents=True, exist_ok=True)

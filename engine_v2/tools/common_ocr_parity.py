@@ -43,7 +43,9 @@ COMMON_GLOBS = (
     'demo/backend/upload_journal.py',  # 11-28: 판독 중 강제 종료가 남긴 업로드 잔여물의 저널·복구(실행 격리와 한 쌍)
 )
 
-#: Mixed files: every top-level block is common except the business-specific ones named here.
+#: Mixed files: every top-level def/class/assignment block (with its leading comment lines) is common except the
+#: business-specific ones named here. NOT hashed in mixed files: the module docstring, imports and other top-level
+#: statements — keep those identical by hand (--check/--compare do not see them).
 #: Excluded blocks are each business's Document AI and may differ (listed, never hashed).
 MIXED = {
     'demo/backend/ocr/localocr.py': {

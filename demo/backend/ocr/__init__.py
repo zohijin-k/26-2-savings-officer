@@ -65,7 +65,10 @@ def unread_result(code: str) -> OcrResult:
 
 
 def _read_wall_seconds() -> float:
-    """문서 한 건의 판독 전체에 주는 강제 시한(초): 판독 자체의 한도 + 외부 OCR 계층(전북AI)이 켜져 있으면 그 응답 대기분."""
+    """문서 한 건의 판독 전체에 주는 강제 시한(초): 판독 자체의 한도 + 전북AI 키(JBAI_API_KEY)가 있으면 그 응답 대기분.
+
+    JBAI_ALLOW_REAL_DOCS가 꺼져 전북AI 계층이 돌지 않아도 키만 있으면 더한다 — 시한을 넉넉히 잡는 쪽이다(jbai.enabled()와 다르다).
+    """
     import os
 
     from engine_v2.pipeline.limits import MAX_READ_WALL_SECONDS
@@ -125,6 +128,8 @@ def _cap_unshown_text(result: OcrResult, file_path: str) -> None:
     경로에 파일이 없으면 보지 않는다: 비교할 글자층이 없다(이미 읽은 쪽을 넘겨 판정만 다시 하는 측정 도구·시험이 가짜 경로를 쓴다.
     업로드 판독은 항상 저장된 파일을 읽는다).
     문서가 진짜인지(위변조)는 이 확인으로 알 수 없다: 보이는 글자 자체를 고친 PDF는 그대로 읽힌다.
+    시험: tests/test_text_shown_consistency.py (CI 필수). 이 확인은 모든 계층 뒤에 둔다 — 계층 안으로
+    옮기면 글자층을 읽는 다른 길(PdfText 등)이 빠진다.
     """
     from pathlib import Path
 

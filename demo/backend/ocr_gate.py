@@ -16,7 +16,8 @@
   시한 안에 시작한 판독은 끝까지 읽고 저장한다(화면이 먼저 포기했어도 결과는 남는다 — 신청 화면은 응답 대기 시한 뒤
   서버의 처리 결과를 다시 확인하도록 만들어져 있다. `unless_disconnected` 참고).
 - **실행 격리**(11-28, `start_isolation`): 서버가 켜면 파일을 여는 판독 함수(`run_isolated`로 부르는 것)는 이 프로세스가
-  아니라 전용 작업 프로세스(`ocr_worker.py`, spawn, 서버 프로세스당 1개)에서 돈다. 판독 스레드는 그 결과를 기다리기만 한다.
+  아니라 전용 작업 프로세스(`ocr_worker.py`, spawn, 서버 프로세스당 판독용 1개 — 담당자 원본 미리보기용 `run_isolated_aside`를
+  쓰면 별도 작업 프로세스 1개가 더 뜬다: youth api/generic_officer.py)에서 돈다. 판독 스레드는 그 결과를 기다리기만 한다.
   PyMuPDF가 GIL을 쥐고 도는 동안(복잡한 쪽 하나 렌더링 26초)에도 이 프로세스의 이벤트 루프는 멈추지 않는다.
   켜지 않은 프로세스(시험, 명령줄 도구, `OCR_READ_ISOLATION=thread`)에서는 `run_isolated`가 함수를 그 자리에서 부른다.
 - **취소**: 요청(핸들러)이 취소되면 아직 시작하지 않은 판독은 실행하지 않는다. 격리가 켜져 있으면 **실행 중인 판독도 작업
@@ -106,7 +107,8 @@ STOP_STARTED_READ_ON_DISCONNECT = os.environ.get("OCR_DISCONNECT_STOPS_READ", ""
 
 
 class ReadStopped(Exception):
-    """격리된 판독이 결과 없이 끝났다. ``code``: READ_TIMEOUT(시한을 넘겨 종료시킴) | READ_FAILED(작업 프로세스가 죽음·기동 실패).
+    """격리된 판독이 결과 없이 끝났다. ``code``: READ_TIMEOUT(시한을 넘겨 종료시킴) | READ_FAILED(작업 프로세스가 죽음·기동 실패)
+    | READ_BUSY(`run_isolated_aside`만: 앞 작업이 시한 안에 끝나지 않음).
 
     요청 취소가 아니다(그것은 `ReadCancelled`). 부르는 쪽은 그 문서를 '읽지 못함 → 담당자 확인'으로 처리한다.
     """

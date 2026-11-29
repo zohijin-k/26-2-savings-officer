@@ -16,7 +16,11 @@ Tier2(pdftext)는 텍스트 레이어가 있는 PDF만 읽는다. 그런데 실�
 처리하지 않는 파일(→ None, 다음 계층으로):
   - 지원 전용 추출기 밖의 텍스트 PDF: Tier2가 판독한다. 키워드 미판별 주민등록표는 좌표 제목을 확인한다.
   - 암호 PDF·없는 파일: Tier2가 공고문 문구로 '미비'를 낸다
-  - OCR 엔진이 설치돼 있지 않은 서버: 조용히 건너뛴다 (데모가 멈추지 않는 원칙)
+  - OCR 엔진이 없거나 꺼진 서버(ENGINE_V2_OCR=off): 대개 조용히 건너뛴다 (데모가 멈추지 않는 원칙)
+None 대신 담당자 확인 결과를 돌려주는 경우(11-27 — 첫 쪽만 읽는 Tier2로 넘기면 안 된다):
+  - 작업량 한도 초과: _workload_review_result (RESOURCE_LIMIT:<코드>)
+  - 그림 내용이 섞인 글자층 초본을 렌더링 OCR로 끝까지 읽지 못함(OCR 엔진 없음 포함): _abstract_review_result
+  그림 없는 글자층 초본은 OCR 없이 모든 쪽 쪽표기만 붙인다(_with_text_page_markers).
 
 OCR 엔진 선택: 환경변수 ENGINE_V2_OCR = own | applevision | easyocr | paddle | off
   명시한 값이 우선이며, 기본값은 macOS를 포함해 own.
@@ -56,7 +60,8 @@ GENERIC_CONFIDENCE_CAP = 0.8
 #: 이미지에서 마지막 이력 줄들이 빠지고 '이하 여백'만 남은 초본은 순번·끝 표시만으로는 정상 초본과 구분되지 않는다.
 #: 적용 범위: 이 모듈 _from_resident가 만드는 초본 결과 중 OCR 쪽이 있는 것 → 주소이력불확실사유 SCAN_UNVERIFIED
 #: (→ doc_check ADDRESS_HISTORY_INCOMPLETE, 확인필요; 전입일·현주소시도·주소변동내역은 '불확실'로 두어 자동 판정에 쓰지 않는다).
-#: 신뢰도는 낮추지 않으므로 발급일 등 확정 FAIL은 그대로 FAIL이다.
+#: 이 안전장치는 신뢰도를 낮추지 않으므로 발급일 등 확정 FAIL은 그대로 FAIL이다. 예외: 글자층 초본에 그림 내용이 섞여 렌더링
+#: OCR로 다시 읽은 결과(LocalOcr._read_raster_abstract)는 OCR 오독으로 확정 FAIL을 내지 않게 신뢰도를 0.4로 묶어 FAIL도 확인필요가 된다.
 #: 바꾸지 않는 것: 글자층 PDF 판독(pdftext, 글자층 좌표 판독), 등본·그 밖의 서류, 사업별 규칙, 다른 검증.
 #: 해제 조건: .trellis/spec/backend/resident-scan-completeness.md의 '자동 PASS 재허용 조건'을 독립 표본으로 충족할 때.
 #: 시험: tests/test_resident_scan_guard.py, test_mixed_pdf_read_boundary.py (CI 필수). 다른 초본 로직 시험은
@@ -228,6 +233,8 @@ def unshown_text_pages(path: Path) -> list[int]:
     렌더 모드 3(스캔 위 숨은 글자층)은 여기서 보지 않는다 — 그 갈래는 raster_content_pages(초본)와 기존 판독이 따로 다룬다.
     쪽 수가 OCR 쪽 한도를 넘거나 쪽 그림·쪽에 든 그림이 화소 한도를 넘으면 그리지 않고 OcrWorkloadExceeded를 낸다
     (호출자가 확인 못 함으로 처리). 글자를 다 지우지 못하면 ValueError(비교 근거 없음).
+    시험: tests/test_text_shown_consistency.py (CI 필수). 규칙을 더하거나 걷어낼 때는 spec text-layer-visibility '판의 변천'의
+    반례와 정상 서식 표본(전체 pytest)을 함께 통과해야 한다.
     """
     import pymupdf
     from engine_v2.pipeline import limits
@@ -556,6 +563,8 @@ def _from_resident(ex, pages, ra, v2types, final_type: DocType | None = None) ->
     #   TABLE_NOT_FOUND·ROWS_UNREADABLE (11-21) 후속 쪽 표 미확인·후속 이력 판독 불완전 (추출기 history_table_issues)
     #   END_UNCONFIRMED   (11-26) 스캔에서 마지막 건 아래 끝 표시(이하 여백·다음 구역)를 확인하지 못함
     #   SCAN_UNVERIFIED   (11-26) 스캔 초본 완결성 자동 확인 제한 (SCAN_ABSTRACT_REVIEW_GUARD)
+    #   사유 코드를 더하거나 바꾸면 rules/doc_check.RESIDENT_HISTORY_REASON_LEGEND(공통 블록)도 함께 고친다.
+    #   시험: tests/test_resident_history_incomplete.py·test_p2_resident_uploads.py·test_resident_history_continuation.py (CI 필수).
     if abstract:
         # OCR로 읽은 쪽이 있으면 스캔(사진)본이다. 모든 쪽이 글자층일 때만 글자층 판독이다 (_pages_engine과 같은 기준).
         scanned = any(page.source.value != "text_layer" for page, _ in pages)

@@ -99,6 +99,8 @@ subprocess.run(['node', '--test', *files], check=True)
 NODE_TESTS
 ```
 
+**현재 기준(2026-11-30, 코드 main `bc7c192`):** 전체 pytest **5,663 passed / 5 skipped / 0 failed**(own 모델 설치, 합성 글꼴 없음 → 글꼴 시험 3건 skip, 저장소별 해당 없음 2건 skip). CI 필수 목록(`.github/ci/backend.py`)과 로컬 재현 명령은 [CI 안내](.github/ci/README.md), 전체 검증 절차는 [인수인계 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/06-run-and-verify.md)를 봅니다. 아래 Phase 8 수치는 11-23 기록입니다.
+
 Phase 8 기술 PR [#43](https://github.com/zohijin-k/26-2-savings-officer/pull/43)·[#44](https://github.com/zohijin-k/26-2-savings-officer/pull/44)의 기존 검증은 Python **5,124**, 프런트 **70**개 통과(실패·오류·skip 0)입니다. 코드 main에서 접근 제어·신청자 제출 투영·bulk revision 핵심 **171**개를 추가 확인했습니다. 전체 결과는 검증 HEAD와 코드 main의 실행 코드·테스트 동일성으로 연결한 과거 결과이며 README 수정에서 전체 시험을 새로 실행했다는 뜻이 아닙니다. GitHub Actions의 event/pr-head/latest-main backend/frontend 검증과 로컬 전체 suite는 범위가 다릅니다. 기존 bundle·deprecation 경고는 지원 승인으로 바꾸지 않습니다.
 
 ## 버전과 release-manifest

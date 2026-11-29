@@ -9,7 +9,7 @@
 같은 함수를 쓰되 입력만 다른 이유다.
 
 값의 출처: 공고문 제2026-443호 제출서류 표, 취업지원패키지 사업계획서 「신청서류」
-표, `docs/demo-site-dev-plan.md` 2.3·2.6절.
+표, `docs/archive/demo-site-dev-plan.md` 2.3·2.6절.
 """
 
 from dataclasses import dataclass, field

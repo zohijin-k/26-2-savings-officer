@@ -8,7 +8,7 @@
 것이다. "소득분위 초과"라고만 쓰면 담당자는 결국 원본을 뒤진다. 근거 문장과 좌표를
 함께 넘기면 눈으로 3초 안에 검증된다 (R4.3).
 
-배점 출처: `docs/demo-site-dev-plan.md` 2.4절 (시행지침 서식6 원문 대조 확정본)
+배점 출처: `docs/archive/demo-site-dev-plan.md` 2.4절 (시행지침 서식6 원문 대조 확정본)
 """
 
 from dataclasses import dataclass, field, replace

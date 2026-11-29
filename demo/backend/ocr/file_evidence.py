@@ -42,6 +42,7 @@ def _page_bitmap_score(image, page) -> float | None:
     용지보다 큰 쪽 상자(11-28): 쪽 상자 숫자만으로 미달이 되지 않게, 같은 그림을 A4 쪽에 놓았을 때의 DPI 등급까지
     올려 준다. 다만 그 그림을 그림 파일로 올렸을 때의 등급(짧은 변 화소)을 넘지 않는다 — PDF로 감쌌다고 그림보다
     높게 치지 않는다(좁고 긴 띠 그림 등). 전의 점수보다 낮아지는 경우는 없다.
+    시험: tests/test_image_quality_page_box.py (CI 필수).
     """
     # The original pixel-width axis can be rotated in the PDF. Its transform vector, rather than the
     # enclosing box width, preserves the same physical DPI for rotated scans.

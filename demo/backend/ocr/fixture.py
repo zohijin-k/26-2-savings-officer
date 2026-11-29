@@ -481,5 +481,5 @@ class FixtureOcr:
 
 
 def fixture_keys() -> list[str]:
-    """시연 화면의 '샘플로 재현' 목록에 쓴다."""
+    """fixture 키 목록. 호출하는 곳이 없다(ocr/__init__ __all__로만 내보낸다 — 정리 후보)."""
     return sorted(FIXTURES)

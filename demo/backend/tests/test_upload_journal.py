@@ -520,3 +520,112 @@ def test_upload_route_leaves_no_entry_after_success_or_failure(client, monkeypat
     with models.get_session() as session:
         rows = session.exec(select(models.Document).where(models.Document.application_id == aid)).all()
     assert len(rows) == 1 and upload_journal.recover(common.STORAGE) == {}
+
+
+# ================================================================ 11-29: 독립 리뷰가 재현한 복구 경합 (가상 자료만)
+
+
+def test_recovery_skips_an_owner_mark_that_was_replaced_by_its_live_owner(client, monkeypatch):
+    """복구 R2가 소유 표시를 연 뒤, 다른 복구 R1이 그 표시를 지우고 주인(살아 있는 서버 P)이 같은 이름으로 새 표시를 만들어
+    잠근다. R2가 잠근 것은 옛 파일이라 잠금이 잡힌다.
+    수정 전: R2가 P를 죽은 것으로 보고 P가 지금 처리 중인 업로드 파일과 항목을 지웠다(P는 그 사실을 모른 채 저장할 수 있다)."""
+    aid = new_app(client)
+    owner = _dead_owner()
+    mark = upload_journal.journal_root(common.STORAGE) / "owners" / f"{owner}.lock"
+    old_inode = mark.stat().st_ino
+    live = {}
+    real = application_writes._try_lock
+
+    def replaced_meanwhile(handle):
+        if not live and os.fstat(handle).st_ino == old_inode:
+            mark.unlink()                                             # R1이 지웠고
+            live["handle"] = os.open(mark, os.O_CREAT | os.O_RDWR, 0o600)  # P가 새 표시를 만들어 쥐었다
+            assert real(live["handle"])
+            live["entry"], live["file"] = _entry(owner, aid, name="FAKE-inflight.pdf")  # P가 업로드를 처리 중이다
+        return real(handle)
+    monkeypatch.setattr(application_writes, "_try_lock", replaced_meanwhile)
+    try:
+        report = upload_journal.recover(common.STORAGE)
+    finally:
+        monkeypatch.setattr(application_writes, "_try_lock", real)
+    try:
+        assert report.get("owner_mark_replaced_skipped") == 1 and "orphan_removed" not in report
+        assert live["file"].read_bytes() == b"%PDF-SYNTHETIC" and live["entry"].exists() and mark.exists()
+    finally:
+        os.close(live["handle"])
+
+
+def test_owner_mark_briefly_held_by_a_recovery_does_not_fail_the_upload(client, tmp_path):
+    """다른 프로세스의 복구가 이 프로세스가 만들 표시를 잠깐 잡고 있다(잠근 채로 지우고 놓는다).
+    수정 전: 그 순간의 업로드가 RuntimeError(500)로 실패했다."""
+    import threading
+
+    storage = tmp_path / "other-storage"
+    storage.mkdir()
+    owners = upload_journal.journal_root(storage) / "owners"
+    owners.mkdir(parents=True)
+    mark = owners / f"{upload_journal.instance()}.lock"
+    held = os.open(mark, os.O_CREAT | os.O_RDWR, 0o600)
+    assert application_writes._try_lock(held)
+
+    def recovery_finishes():
+        mark.unlink()
+        os.close(held)
+    threading.Timer(.2, recovery_finishes).start()
+    assert upload_journal._own(storage) == upload_journal.journal_root(storage)
+    probe = os.open(mark, os.O_RDWR)
+    try:
+        assert not application_writes._try_lock(probe)           # 이 프로세스가 새 표시를 쥐고 있다
+    finally:
+        os.close(probe)
+
+
+def test_recovery_leaves_an_application_that_another_process_is_writing(client):
+    """다른 서버 프로세스가 그 신청의 쓰기 잠금을 쥐고 있다(제출·업로드 중). 판단과 정리는 그 잠금 안에서만 한다.
+    수정 전: 잠금 없이 '초안'을 확인하고 지워서, 그 사이 커밋된 제출의 저장소를 바꿀 수 있었다."""
+    aid = new_app(client)
+    entry, orphan = _entry(_dead_owner(), aid)
+    held = application_writes._open(application_writes._key(aid))
+    assert application_writes._try_lock(held)
+    try:
+        assert upload_journal.recover(common.STORAGE) == {"application_busy_kept": 1}
+        assert orphan.exists() and entry.exists()
+    finally:
+        application_writes._unlock(held)
+        os.close(held)
+    assert upload_journal.recover(common.STORAGE) == {"orphan_removed": 1}   # 다음 복구가 정리한다(소유 표시가 남아 있다)
+    assert not orphan.exists() and not entry.exists()
+
+
+def test_entry_whose_path_climbs_into_another_upload_folder_is_kept(client):
+    """항목의 경로에 '..'가 있어 문자열은 다르지만 해석하면 행이 가리키는 판 폴더의 파일이다(손상된 항목).
+    수정 전: 행 비교는 항목의 문자열로 해서 '행 없음'으로 보고, 행이 가리키는 원본을 지웠다."""
+    aid = new_app(client)
+    committed = common.STORAGE / "documents" / _number(aid) / SLOT / uuid4().hex
+    committed.mkdir(parents=True)
+    (committed / "FAKE-upload.pdf").write_bytes(b"%PDF-COMMITTED")
+    _row(aid, committed / "FAKE-upload.pdf")
+    entry, _ = _entry(_dead_owner(), aid, directory=committed, make_file=False)
+    record = json.loads(entry.read_text(encoding="utf-8"))
+    number = _number(aid)                                                 # 해석하면 행이 가리키는 판 폴더 그대로
+    record["directory"] = record["directory"].replace(f"/{number}/", f"/{number}/../{number}/", 1)
+    entry.write_text(json.dumps(record), encoding="utf-8")
+    report = upload_journal.recover(common.STORAGE)
+    assert report.get("kept_for_audit") == 1 and "orphan_removed" not in report
+    assert (committed / "FAKE-upload.pdf").read_bytes() == b"%PDF-COMMITTED"
+
+
+def test_discard_never_deletes_a_file_that_a_row_points_to(client):
+    """'저장하지 못함'으로 정리하려는 업로드의 파일을 행이 가리킨다(커밋 뒤의 정리 예외 등).
+    수정 전: discard가 행이 가리키는 원본을 지웠다(행만 남고 파일이 없다)."""
+    aid = new_app(client)
+    directory = common.STORAGE / "documents" / _number(aid) / SLOT / uuid4().hex
+    pending = upload_journal.begin(common.STORAGE, application_id=aid, application_no=_number(aid), slot_key=SLOT,
+                                   directory=directory, name="FAKE-upload.pdf")
+    directory.mkdir(parents=True)
+    pending.path.write_bytes(b"%PDF-COMMITTED")
+    upload_journal.settle(pending)
+    _row(aid, pending.path)
+    upload_journal.discard(pending)
+    assert pending.path.read_bytes() == b"%PDF-COMMITTED"
+    assert upload_journal.recover(common.STORAGE) == {}

@@ -16,7 +16,10 @@ def _pdf(path, lines):
     return str(path)
 
 
-FILLER = '본 증명서는 가상 시험용 합성 문서이며 실제 서류가 아닙니다 ' * 3
+FILLER_SENTENCE = '본 증명서는 가상 시험용 합성 문서이며 실제 서류가 아닙니다 '
+# 11-29: the same filler text as before, one sentence per line so it stays on the page (text drawn past the page edge
+# is now content the reader cannot see, and the 초본 is read as it is seen).
+FILLER_LINES = [FILLER_SENTENCE] * 6
 
 
 def _check(path):
@@ -26,7 +29,7 @@ def _check(path):
 def test_truly_absent_history_read_reliably_still_fails(tmp_path):
     result = _check(_pdf(tmp_path / 'absent.pdf', ['주민등록표 ( 초 본 )', '발급일 : 2026년 03월 10일',
                                                     '주소변동내역 : 없음', '번호 주소 발생일 신고일 세대주및관계',
-                                                    FILLER, FILLER]))
+                                                    *FILLER_LINES]))
     finding = next(f for f in result.findings if f.code == 'MISSING_ADDRESS_HISTORY')
     assert result.status == 'FAIL' and finding.severity == 'FAIL'
     assert not finding.message.startswith(UNCERTAIN_ABSENCE_PREFIX)
@@ -45,6 +48,6 @@ def test_unread_history_is_reviewed_as_uncertain(tmp_path):
 def test_documents_with_history_are_unchanged(tmp_path):
     result = _check(_pdf(tmp_path / 'normal.pdf', ['주민등록표 ( 초 본 )', '발급일 : 2026년 03월 10일',
                                                     '번호 주소 발생일 신고일 세대주및관계 변동사유',
-                                                    '1 전북특별자치도 전주시 가상동 2020-01-01 전입', FILLER, FILLER]))
+                                                    '1 전북특별자치도 전주시 가상동 2020-01-01 전입', *FILLER_LINES]))
     assert 'MISSING_ADDRESS_HISTORY' not in result.codes
     assert not any(f.message.startswith(UNCERTAIN_ABSENCE_PREFIX) for f in result.findings)

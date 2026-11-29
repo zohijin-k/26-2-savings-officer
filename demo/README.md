@@ -95,7 +95,7 @@ cd demo/frontend
 npm run dev
 ```
 
-브라우저에서 <http://localhost:5173>을 열면 두배적금 담당자 화면이 나온다. Vite가 `/api` 요청을 8000 포트로 프록시하므로 별도 설정은 없다.
+브라우저에서 <http://localhost:5173>을 열면 두배적금 담당자 화면이 나온다(이 저장소만 띄울 때 Vite 기본 포트). 신청자 저장소 화면을 함께 띄우면 신청자 5173, 담당자 `npm run dev -- --port 5174 --strictPort`로 나눈다(README). Vite가 `/api` 요청을 8000 포트로 프록시하므로 별도 설정은 없다.
 
 ### 담당자 시연 데이터 넣기
 

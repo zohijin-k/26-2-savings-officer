@@ -18,7 +18,8 @@
   담당자 확인. 대체 사유 `TEXT_NOT_SHOWN:<쪽 수>`(담당자 화면 전용).
 - 확인을 끝내지 못하면(쪽 수가 `limits.MAX_OCR_PAGES` 초과, 쪽 그림이 화소 한도 초과, 글자를 다 지우지 못함, 그 밖의 오류) 같은 처리에
   `TEXT_SHOWN_UNCHECKED:<코드>`. 확인하지 못한 문서는 자동 적합이 아니다.
-- 이미 자동 적합이 될 수 없는 결과(신뢰도 0.4 이하)와 PDF가 아닌 파일은 열지 않는다. FAIL은 만들지 않는다.
+- 이미 자동 적합이 될 수 없는 결과(신뢰도 0.4 이하)와 PDF가 아닌 파일은 열지 않는다. 경로에 파일이 없으면(이미 읽은 쪽을 넘겨
+  판정만 다시 하는 측정 도구·시험) 비교할 글자층이 없으므로 보지 않는다 — 업로드 판독은 항상 저장된 파일을 읽는다. FAIL은 만들지 않는다.
 
 ## 왜 필요한가
 
@@ -50,7 +51,7 @@
 
 ## 시험
 
-- `demo/backend/tests/test_text_shown_consistency.py` (CI 필수 목록): 11-29 main에서 42 실패·20 통과 → 수정 62 통과.
+- `demo/backend/tests/test_text_shown_consistency.py` (CI 필수 목록): 11-29 main에서 43 실패·20 통과 → 수정 63 통과.
   OCR 없이 돈다. 정상 9종은 두 사업 모두 PASS 유지, 숨은 새 발급일 8종은 PASS 아님, 확인 불가(쪽 한도·오류)는 PASS 아님.
 - real-ONNX 코퍼스와 RC 코퍼스 비교: `demo-runtime/verification-visual-20261129/README.md`.
 

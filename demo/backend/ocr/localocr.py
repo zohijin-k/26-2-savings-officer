@@ -180,21 +180,51 @@ def _drawn_chars(page, pymupdf) -> list:
             if span["char_flags"] & _DRAWN_TEXT for char in span["chars"] if char["c"].strip()]
 
 
+def _overlapping_glyphs(chars, pymupdf) -> bool:
+    """서로 다른 글자 두 개가 같은 자리를 차지하는가: 한 글자의 상자 가운데점이 다른 글자의 상자 안에 있다(결합 문자 제외).
+
+    같은 자리에 겹친 두 글자는 사람에게 많아야 하나만 읽힌다. 보이는 옛 발급일 밑에 흰·윤곽선 글자로 새 발급일을 깔거나,
+    새 발급일 → 덮개 → 옛 발급일 순서로 그리면(verification-visual-20261129 독립 검토) 렌더링 비교로는 숨은 글자의 상자 화소가
+    위 글자 때문에 달라져 '보임'이 된다. 그래서 색·렌더 모드·덮개와 무관하게 '다른 글자가 같은 자리'를 그 자체로 불일치로 본다.
+    같은 글자를 겹쳐 그린 것(가짜 굵게·그림자)은 읽히는 글자가 같으므로 제외한다. 가운데점·상자만 보므로 임계값이 없다.
+    """
+    import unicodedata
+
+    grid, cells, glyphs = 16.0, {}, []
+    for _, char in chars:
+        box = pymupdf.Rect(char["bbox"])
+        if box.is_empty or unicodedata.combining(char["c"][:1]):
+            continue
+        index = len(glyphs)
+        glyphs.append((box, char["c"]))
+        for gx in range(int(box.x0 // grid), int(box.x1 // grid) + 1):
+            for gy in range(int(box.y0 // grid), int(box.y1 // grid) + 1):
+                cells.setdefault((gx, gy), []).append(index)
+    for index, (box, text) in enumerate(glyphs):
+        cx, cy = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+        for other in cells.get((int(cx // grid), int(cy // grid)), ()):
+            near, near_text = glyphs[other]
+            if other != index and near_text != text and near.x0 < cx < near.x1 and near.y0 < cy < near.y1:
+                return True
+    return False
+
+
 def unshown_text_pages(path: Path) -> list[int]:
     """11-29 (RC 후속): 글자층이 판독기에 주는 글자 가운데 사람이 보는 렌더링에는 보이지 않는 글자가 있는 쪽 번호(0부터).
 
     PdfText·글자층 단어는 글자의 색·투명도·위에 덮인 것을 보지 않는다. 그래서 보이는 쪽에는 옛 발급일만 있고 흰 글자·흰 상자
     밑·투명도 0·0.1pt·바탕과 같은 색·불투명 주석 밑에 새 발급일을 넣은 초본이 새 날짜로 자동 PASS였다(같은 쪽을 보이는
     그대로만 읽으면 FAIL, verification-visual-20261129). 서류 진위 문제가 아니라 '판정에 쓴 글자 = 담당자가 보는 글자'라는
-    판독 일관성 문제다. 쪽마다 두 장을 같은 해상도로 그린다: 원래 쪽(주석 포함)과 글자만 지운 쪽(그림·선·주석 그대로).
-    글자 하나가 보이지 않는다고 보는 경우(임계값 없음, 렌더링 결과로만 정한다):
-      - 투명도 0으로 칠했다,
-      - 그 글자 상자 안의 화소가 두 장에서 하나도 다르지 않다(흰 글자·흰 상자·주석·그림으로 덮음·화소보다 작은 글자),
-      - 칠한 색이 글자를 지운 쪽의 그 상자 화소 전부와 같다(±1, 8비트 반올림) — 보이는 글자 밑·위에 겹쳐 놓은 흰 글자처럼
-        다른 글자와 겹쳐 앞 조건으로는 화소가 달라지는 경우.
+    판독 일관성 문제다. 쪽에 다음 중 하나라도 있으면 그 쪽을 돌려준다(임계값 없음):
+      - 서로 다른 글자가 같은 자리에 겹친다(_overlapping_glyphs — 보이는 글자 밑·위에 숨긴 글자, 렌더링 없이 본다),
+      - 투명도 0으로 그린 글자,
+      - 쪽을 원래대로(주석 포함)와 글자만 지우고(그림·선·주석 그대로) 72dpi로 두 번 그렸을 때 그 글자 상자 안 화소가 하나도
+        다르지 않은 글자(흰 글자·흰 상자·주석·그림으로 덮음·바탕과 같은 색·화소보다 작은 글자).
     렌더 모드 3(스캔 위 숨은 글자층)은 여기서 보지 않는다 — 그 갈래는 raster_content_pages(초본)와 기존 판독이 따로 다룬다.
-    잡지 못하는 것(남은 한계): 바탕에 가까운 옅은 색(화소가 조금이라도 바뀜), 글자를 벡터 도형으로 그린 내용(글자층에 없음).
-    쪽 수가 OCR 쪽 한도를 넘거나 쪽 그림이 화소 한도를 넘으면 그리지 않고 OcrWorkloadExceeded를 낸다(호출자가 확인 못 함으로 처리).
+    잡지 못하는 것(남은 한계): 바탕에 가까운 옅은 색(화소가 조금이라도 바뀜), 글자를 벡터 도형으로 그린 내용(글자층에 없음),
+    글자 모양과 유니코드 대응(ToUnicode·ActualText)을 바꾼 PDF(보이는 모양은 그대로라 화소 비교로 알 수 없다).
+    쪽 수가 OCR 쪽 한도를 넘거나 쪽 그림·쪽에 든 그림이 화소 한도를 넘으면 그리지 않고 OcrWorkloadExceeded를 낸다
+    (호출자가 확인 못 함으로 처리). 글자를 다 지우지 못하면 ValueError(비교 근거 없음).
     """
     import pymupdf
     from engine_v2.pipeline import limits
@@ -210,9 +240,17 @@ def unshown_text_pages(path: Path) -> list[int]:
             chars = _drawn_chars(page, pymupdf)
             if not chars:
                 continue
+            if _overlapping_glyphs(chars, pymupdf) or any(span["alpha"] == 0 for span, _ in chars):
+                pages.append(index)
+                continue
+            # 그리기 전에 화소 한도를 본다: 쪽 그림 자체(큰 용지·UserUnit)와 쪽에 든 그림.
+            area = page.rect * scale
+            limits.check_page_size(area.width, area.height)
             limits.check_page_images(page)
-            # 글자 좌표는 회전 전 쪽 좌표다: 회전한 쪽은 회전 전 쪽 전체를 지운다.
-            bare.add_redact_annot(bare.rect * bare.derotation_matrix)
+            # 글자 좌표는 회전 전 쪽 좌표다: 회전 전 쪽 전체를, 쪽 크기만큼 바깥까지 지운다(쪽 가장자리에 걸친 글자가 남으면
+            # 비교 근거가 없다 — media box 원점이 0이 아닌 쪽에서 왼쪽 끝 글자가 남았다). 보이지 않는 곳의 글자는 그림을 바꾸지 않는다.
+            whole = bare.rect * bare.derotation_matrix
+            bare.add_redact_annot(whole + (-whole.width, -whole.height, whole.width, whole.height))
             bare.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                                   text=pymupdf.PDF_REDACT_TEXT_REMOVE)
             if _drawn_chars(bare, pymupdf):  # 글자를 다 지우지 못했으면 비교 근거가 없다
@@ -222,23 +260,17 @@ def unshown_text_pages(path: Path) -> list[int]:
             limits.release_page_cache()
             if (shown.width, shown.height) != (blank.width, blank.height):
                 raise ValueError("RENDER_SIZE")
-            a, b, width, height = shown.samples, blank.samples, shown.width, shown.height
+            a, b, width, height = shown.samples_mv, blank.samples_mv, shown.width, shown.height
             to_pixels = page.rotation_matrix * scale
-            for span, char in chars:
+            for _, char in chars:
                 box = pymupdf.Rect(char["bbox"]) * to_pixels
                 x0, y0 = max(0, int(box.x0)), max(0, int(box.y0))
                 x1, y1 = min(width, int(box.x1) + 1), min(height, int(box.y1) + 1)
-                rows = [(y * width + x0) * 3 for y in range(y0, y1)]
-                span_len = (x1 - x0) * 3
-                if x1 <= x0 or y1 <= y0 or span["alpha"] == 0 or all(a[o:o + span_len] == b[o:o + span_len] for o in rows):
+                row = (x1 - x0) * 3
+                if x1 <= x0 or y1 <= y0 or all(a[o:o + row] == b[o:o + row]
+                                               for o in ((y * width + x0) * 3 for y in range(y0, y1))):
+                    pages.append(index)
                     break
-                if (span["char_flags"] & _DRAWN_TEXT) == 16:  # 칠하기만 한 글자: 칠한 색 = 지운 쪽 바탕색이면 보이지 않는다
-                    rgb = (span["color"] >> 16 & 255, span["color"] >> 8 & 255, span["color"] & 255)
-                    if all(abs(b[o + i] - rgb[i % 3]) <= 1 for o in rows for i in range(span_len)):
-                        break
-            else:
-                continue
-            pages.append(index)
     return pages
 
 

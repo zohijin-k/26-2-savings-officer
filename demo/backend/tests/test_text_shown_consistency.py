@@ -123,6 +123,39 @@ def _white_in_xobject(path):
     return path
 
 
+def _sandwich(cover_fill):
+    """독립 검토 반례: 새 발급일(검정) → 덮개 → 같은 자리에 옛 발급일. 화면에는 옛 날짜만, 글자층은 새 날짜가 먼저."""
+    def build(path):
+        new, old = T.wd(7.0, 24.0, NEW_LABEL, 1.0, 40), T.wd(7.0, 24.0, OLD_LABEL, 1.0, 40)
+        with pymupdf.open() as document:
+            page = document.new_page(width=WIDTH, height=HEIGHT)
+            point, size = _place(new)
+            page.insert_text(point, NEW_LABEL, fontname="korea", fontsize=size)
+            page.draw_rect(page.search_for(NEW_LABEL)[0] + (-2, -2, 2, 2), color=None, fill=cover_fill)
+            page.insert_text(point, OLD_LABEL, fontname="korea", fontsize=size)
+            for word in _words(issue=OLD, label=None):
+                point, size = _place(word)
+                page.insert_text(point, word.text, fontname="korea", fontsize=size)
+            document.save(path)
+        return path
+    return build
+
+
+def _stroke_white_under_old(path):
+    """독립 검토 반례: 윤곽선만 그린(렌더 모드 1) 흰 새 발급일을 보이는 옛 발급일 밑에 깐다."""
+    new, old = T.wd(7.0, 24.0, NEW_LABEL, 1.0, 40), T.wd(7.0, 24.0, OLD_LABEL, 1.0, 40)
+    with pymupdf.open() as document:
+        page = document.new_page(width=WIDTH, height=HEIGHT)
+        point, size = _place(new)
+        page.insert_text(point, NEW_LABEL, fontname="korea", fontsize=size, render_mode=1, color=(1, 1, 1))
+        page.insert_text(point, OLD_LABEL, fontname="korea", fontsize=size)
+        for word in _words(issue=OLD, label=None):
+            point, size = _place(word)
+            page.insert_text(point, word.text, fontname="korea", fontsize=size)
+        document.save(path)
+    return path
+
+
 def _hidden_old_shown():
     return _words(issue=OLD, label=OLD_LABEL, hidden=NEW_LABEL)
 
@@ -139,6 +172,9 @@ HIDDEN_NEW_DATE = {
     "white_under_visible_old": _white_under_old,
     "white_text_only": lambda p: _pdf(p, _words(issue=OLD, label=None, hidden=NEW_LABEL),
                                       style=_on(NEW_LABEL, color=(1, 1, 1))),
+    "sandwich_white_cover": _sandwich((1, 1, 1)),
+    "sandwich_gray_band": _sandwich((.85, .85, .85)),
+    "stroke_white_under_visible_old": _stroke_white_under_old,
 }
 #: 그 밖에 보이지 않는 글자가 있는 쪽(판정 결과와 무관하게 '보이지 않음'으로 잡혀야 한다).
 OTHER_HIDDEN = {
@@ -172,6 +208,21 @@ def _printed_through_xobject(path):
     return path
 
 
+def _drop_shadow(path):
+    """흰 제목 글자 + 1pt 어긋난 검은 그림자(같은 글자를 두 번 그림): 사람에게 보인다."""
+    with pymupdf.open() as document:
+        page = document.new_page(width=WIDTH, height=HEIGHT)
+        for word in _words():
+            (x, y), size = _place(word)
+            if word.text == "주민등록표":
+                page.insert_text((x + 1, y + 1), word.text, fontname="korea", fontsize=size)
+                page.insert_text((x, y), word.text, fontname="korea", fontsize=size, color=(1, 1, 1))
+            else:
+                page.insert_text((x, y), word.text, fontname="korea", fontsize=size)
+        document.save(path)
+    return path
+
+
 #: 정상: 보이는 쪽 = 글자층. 자동 PASS가 그대로여야 한다.
 NORMAL = {
     "plain": lambda p: _pdf(p, _words()),
@@ -187,6 +238,9 @@ NORMAL = {
                                                         fill=(.1, .15, .35)),
         style=lambda w: {"color": (1, 1, 1)} if w.text.startswith("문서확인번호") else {}),
     "rotated_page": _rotated,
+    "outlined_title": lambda p: _pdf(p, _words(), style=lambda w: {"render_mode": 2, "fill": (1, 1, 1),
+                                                                   "color": (0, 0, 0)} if w.text == "주민등록표" else {}),
+    "drop_shadow_title": _drop_shadow,
     "printed_through_form_xobject": _printed_through_xobject,
 }
 
@@ -258,6 +312,19 @@ def test_unchecked_page_count_goes_to_review(tmp_path, program, monkeypatch):
     ocr, check = _verdict(NORMAL["plain"](tmp_path / "plain.pdf"), program)
     assert check.status != "PASS"
     assert "TEXT_SHOWN_UNCHECKED:PAGES" in ocr.fallback_reason
+
+
+def test_huge_page_is_not_rendered(tmp_path):
+    """독립 검토: 큰 용지 쪽은 그리기 전에 화소 한도를 본다(14400pt 쪽을 그리면 수 GB). 확인 불가 → 담당자 확인."""
+    from engine_v2.pipeline.limits import OcrWorkloadExceeded
+
+    path = tmp_path / "huge.pdf"
+    with pymupdf.open() as document:
+        document.new_page(width=14400, height=14400).insert_text((72, 72), NEW_LABEL, fontname="korea", fontsize=12)
+        document.save(path)
+    with pytest.raises(OcrWorkloadExceeded) as raised:
+        localocr.unshown_text_pages(path)
+    assert raised.value.code == "PAGE_PIXELS"
 
 
 @pytest.mark.parametrize("program", PROGRAM_CODES)

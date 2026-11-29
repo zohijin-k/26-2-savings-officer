@@ -47,9 +47,10 @@ def test_absence_shadow_downgrades_only_with_unreadable_evidence(tmp_path):
 def test_confident_absence_keeps_the_fail(tmp_path, fake_ocr):
     root = tmp_path / 'root'
     root.mkdir()
-    filler = '본 증명서는 가상 시험용 합성 문서이며 실제 서류가 아닙니다 ' * 3
+    # 11-29: one sentence per line so the filler stays on the page (text past the page edge is unseen content).
+    filler = ['본 증명서는 가상 시험용 합성 문서이며 실제 서류가 아닙니다 '] * 6
     text_pdf(root / 'b.pdf', ['주민등록표 ( 초 본 )', '발급일 : 2026년 03월 10일', '주소변동내역 : 없음',
-                              '번호 주소 발생일 신고일 세대주및관계', filler, filler])
+                              '번호 주소 발생일 신고일 세대주및관계', *filler])
     out = tmp_path / 'out'
     tool.run(root, out)
     (row,) = _rows(out)

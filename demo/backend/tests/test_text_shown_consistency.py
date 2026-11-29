@@ -175,6 +175,7 @@ HIDDEN_NEW_DATE = {
     "sandwich_white_cover": _sandwich((1, 1, 1)),
     "sandwich_gray_band": _sandwich((.85, .85, .85)),
     "stroke_white_under_visible_old": _stroke_white_under_old,
+    "clip_only_mode7": lambda p: _pdf(p, _hidden_old_shown(), style=_on(NEW_LABEL, render_mode=7)),
 }
 #: 그 밖에 보이지 않는 글자가 있는 쪽(판정 결과와 무관하게 '보이지 않음'으로 잡혀야 한다).
 OTHER_HIDDEN = {
@@ -241,6 +242,7 @@ NORMAL = {
     "outlined_title": lambda p: _pdf(p, _words(), style=lambda w: {"render_mode": 2, "fill": (1, 1, 1),
                                                                    "color": (0, 0, 0)} if w.text == "주민등록표" else {}),
     "drop_shadow_title": _drop_shadow,
+    "overflowing_text_over_neighbour": lambda p: _pdf(p, _words() + [T.wd(40.0, 34.4, "가짜상사 (FAKE,Corp) 가짜긴사업부 가짜센터", 1.0, 40)]),
     "printed_through_form_xobject": _printed_through_xobject,
 }
 
@@ -265,6 +267,23 @@ def test_text_not_shown_is_detected(tmp_path, case):
 @pytest.mark.parametrize("case", sorted(NORMAL))
 def test_shown_text_is_not_flagged(tmp_path, case):
     assert localocr.unshown_text_pages(NORMAL[case](tmp_path / f"{case}.pdf")) == []
+
+
+def test_compatibility_character_in_text_layer_is_not_flagged(tmp_path):
+    """Chrome 인쇄 PDF는 글자층에 '金'을, 그린 글자에는 강희 부수 '⾦'(U+2FA6)을 준다. 같은 글자로 본다(NFKC)."""
+    from unittest import mock
+
+    path = NORMAL["plain"](tmp_path / "plain.pdf")
+    real = localocr._traced_glyphs
+
+    def traced(page, pymupdf):
+        return [("\u2fa6" if text == "가" else text, *rest) for text, *rest in real(page, pymupdf)]
+
+    with mock.patch.object(localocr, "_traced_glyphs", traced), \
+            mock.patch.object(localocr, "_reader_chars", lambda page, pymupdf: [
+                ("\u91d1" if text == "가" else text, box) for text, box in
+                [(c["c"], pymupdf.Rect(c["bbox"])) for _, c in localocr._drawn_chars(page, pymupdf) if localocr._readable(c["c"])]]):
+        assert localocr.unshown_text_pages(path) == []
 
 
 def test_render_mode_3_text_layer_is_left_to_its_own_path(tmp_path):

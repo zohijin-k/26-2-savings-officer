@@ -106,6 +106,8 @@ class Document(SQLModel, table=True):
     `source_file_path`로 원본을 되짚는다.
     """
 
+    #: SQLite 행 번호(AUTOINCREMENT 아님): 가장 큰 번호의 행을 지우면 다음 행이 그 번호를 받는다. 번호만으로 같은 서류·같은
+    #: 소유자로 보지 않는다(교체는 새 행 먼저: api/documents.py, 원본 열람 재확인: api/files.AUTHORIZED_APPLICATION).
     id: Optional[int] = Field(default=None, primary_key=True)
     application_id: int = Field(index=True, foreign_key="application.id")
     #: 체크리스트 슬롯 식별자. 아직 배정되지 않은 병합 페이지는 "unassigned".

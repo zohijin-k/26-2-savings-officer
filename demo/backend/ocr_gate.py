@@ -35,6 +35,9 @@
 
 예외는 서버가 아닌 **단일 스레드 명령줄 도구**뿐이다(`inline_reads()`): 여러 업로드를 쓰기 예약 하나로 묶는 합성 시드
 도구는 예약 연결이 그 스레드의 것이라 판독을 다른 스레드로 넘길 수 없으므로, 전처럼 호출한 스레드에서 바로 읽는다.
+
+근거: .trellis/spec/backend/ocr-execution.md. 회귀 시험(두 저장소 같은 파일, CI 필수): demo/backend/tests/test_ocr_gate.py
+(차례·대기 상한·503·취소, 격리 끔), test_ocr_isolation.py(작업 프로세스·강제 시한·비정상 종료·연결 끊김·호스트 상한).
 """
 from __future__ import annotations
 

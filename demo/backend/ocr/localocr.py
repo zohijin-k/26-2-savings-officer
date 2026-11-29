@@ -23,6 +23,10 @@ OCR 엔진 선택: 환경변수 ENGINE_V2_OCR = own | applevision | easyocr | pa
   기본 선택에서 own 모델 파일이 없을 때에만 easyocr로 대체한다.
   명시한 own의 모델 누락이나 추론 오류는 다른 OCR 엔진으로 대체하지 않는다.
   대체 사유는 engine_decision() 반환값과 경고 로그에만 남긴다.
+
+공통 OCR 혼합 파일: engine_v2/tools/common_ocr_parity.py의 MIXED에 '제외'로 적힌 사업별 블록(_business_resident_marks,
+_from_nhis, _from_insurance4, _from_supported_form) 밖의 최상위 블록은 두배적금·youth에서 같아야 한다. 바꾸면 두 저장소에
+똑같이 넣고 두 저장소에서 manifest를 다시 만든다(test_common_ocr_parity, CI 필수). 기준은 MIXED다.
 """
 
 from __future__ import annotations
@@ -55,6 +59,8 @@ GENERIC_CONFIDENCE_CAP = 0.8
 #: 신뢰도는 낮추지 않으므로 발급일 등 확정 FAIL은 그대로 FAIL이다.
 #: 바꾸지 않는 것: 글자층 PDF 판독(pdftext, 글자층 좌표 판독), 등본·그 밖의 서류, 사업별 규칙, 다른 검증.
 #: 해제 조건: .trellis/spec/backend/resident-scan-completeness.md의 '자동 PASS 재허용 조건'을 독립 표본으로 충족할 때.
+#: 시험: tests/test_resident_scan_guard.py, test_mixed_pdf_read_boundary.py (CI 필수). 다른 초본 로직 시험은
+#: tests/scan_guard.py의 scan_guard_off로 이 값을 끈다. 두 저장소에서 함께 끄면 parity 검사는 통과하므로 위 시험이 지킨다.
 SCAN_ABSTRACT_REVIEW_GUARD = True
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -130,6 +136,8 @@ def raster_content_pages(path: Path) -> list[int]:
       - 보이지 않아 글자층이 버리는 글자가 있다 (11-29: crop box·쪽 밖·클립 경로로 잘라 낸 줄 — 글자층은 잘린 아래
         이력을 돌려주지 않아 쪽표기 1/1만 남은 채 PASS였다),
       - 보이는 글자가 하나도 없다 (빈 쪽·윤곽선으로 그린 글자 포함).
+    글자층 글자가 화면에 보이는지는 이 함수가 아니라 read_document 끝의 unshown_text_pages가 본다(모든 서류).
+    시험: test_text_abstract_completeness.py·test_ocr_resource_guard.py·test_mixed_pdf_read_boundary.py (CI 필수).
     """
     return [index for index, kinds in enumerate(_page_draw_kinds(path))
             if kinds & {*_RASTER_KINDS, *_HIDDEN_TEXT_KINDS, _CLIPPED_TEXT} or not kinds & set(_VISIBLE_TEXT_KINDS)]
@@ -338,8 +346,8 @@ def _engine_name() -> str:
 def preload_own() -> str:
     """서버 시작 때 own 모델(쪽 작업 세션 포함)을 미리 불러 첫 요청 지연을 없앤다.
 
-    자동 스레드(OWN_OCR_* 미설정)일 때는 한 쪽씩 읽는 세션(intra 4)과 쪽 동시 읽기 세션
-    (3쪽 이상: intra 2, 작업 수만큼; 2쪽: intra 4 두 개, 코어가 허락할 때)을 함께 불러온다.
+    자동 스레드(OWN_OCR_* 미설정)일 때는 한 쪽씩 읽는 세션(intra 4)과 쪽 동시 읽기 세션(intra 2, 작업 수만큼)을
+    함께 불러온다. 2쪽 문서도 11-27부터 같은 intra 2 쪽 세션을 쓴다(own.TWO_PAGE_INTRA_THREADS).
 
     결과 코드만 돌려준다: LOADED / SKIPPED(own이 아님) / FAILED.
     실패해도 아무것도 바꾸지 않는다. 그때는 지금처럼 첫 OCR 호출이 불러오고
@@ -355,7 +363,7 @@ def preload_own() -> str:
 
         own.sessions()
         own.prepare_page_workers(own.MAX_PAGE_WORKERS)
-        own.prepare_page_workers(2)  # 2쪽 문서용 세션(자동·코어 8개 이상: intra 4 두 개, 그 밖은 이미 불러온 것)
+        own.prepare_page_workers(2)  # 2쪽 문서용: 지금 값(TWO_PAGE_INTRA_THREADS == INTRA_OP_THREADS)이면 위 세션을 다시 쓴다
         # 빈 그림 한 장으로 판독 경로의 지연 import(cv2·pyclipper)와 첫 실행 준비를 끝낸다.
         blank = io.BytesIO()
         Image.new("RGB", (32, 32), "white").save(blank, format="PNG")
@@ -1220,7 +1228,10 @@ def _abstract_review_result(classified: OcrResult, reason: str, message: str = "
 
 
 def _tier2_can_read(path: Path) -> bool:
-    """Tier2와 **같은 기준**으로 경계를 긋는다: 암호이거나 첫 쪽에 글자가 하나라도 있으면 Tier2 몫."""
+    """글자층 길(LocalOcr._read의 text_pdf)인가: 암호이거나 쪽이 없거나 첫 쪽에 글자가 하나라도 있으면 True(Tier2와 같은 기준).
+
+    True여도 초본·건강보험·4대보험 등은 이 계층이 글자층으로 읽고, 그 밖의 서식만 Tier2에 넘긴다. JbaiOcr는 True면 맡지 않는다.
+    """
     import fitz
 
     try:

@@ -349,6 +349,7 @@ def _replace_existing(application_id: int, slot_key: str, *, keep: int | None = 
     ``keep``: 방금 넣은 새 행(지우지 않는다). 11-29: 새 행을 **먼저** 넣고 이전 행을 지운다. 이전 행을 먼저 지우면 SQLite가
     그 번호를 새 행에 다시 준다(가장 큰 번호의 행을 지운 경우) — 신청 화면은 '칸의 문서 번호가 바뀌었는가'로 응답을 놓친
     업로드가 저장됐는지 판단하고 미리 본 파일을 문서 번호로 묶으므로, 교체된 서류는 반드시 새 번호여야 한다.
+    시험: tests/test_upload_replacement_ids.py (CI 필수).
     """
     _require_draft(application_id)
     with get_session() as s:
@@ -523,6 +524,10 @@ async def _upload_merged(
     공고문은 "1개의 파일로 압축하여 올려야 함"을 요구한다. 기존 방식대로 합쳐
     올린 신청자도 그대로 받되, 페이지별 판별 결과로 슬롯을 채운다. 배정되지 않은
     페이지만 신청자에게 되묻는다.
+
+    지금은 이 함수를 부르는 경로가 없다(자동·병합 업로드는 처리 전에 거절한다: test_auto_upload_rejection). 다시 연결하려면
+    먼저 판독 차례·격리(ocr_gate — 이 함수는 split_pdf_pages·read_document를 직접 부른다), 업로드 저널, 교체 때 새 행 먼저 넣기
+    (_replace_existing(keep=…))를 갖춘다.
     """
     _require_draft(app.id or 0)
     if not (file.filename or "").lower().endswith(".pdf"):

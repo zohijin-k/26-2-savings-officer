@@ -8,6 +8,7 @@
 자동 적합(PASS)도 근거 없는 부적합(FAIL)도 내지 않고, 다음 계층의 첫 쪽 글자층 판독으로도 넘기지 않는다.
 
 값의 측정 근거와 실패 처리 정책: .trellis/spec/backend/ocr-resource-limits.md
+회귀 시험: demo/backend/tests/test_ocr_resource_guard.py (CI 필수). 값을 바꿀 때는 위 spec의 측정을 다시 한다.
 """
 from __future__ import annotations
 

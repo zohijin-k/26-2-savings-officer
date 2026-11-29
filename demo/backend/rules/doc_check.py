@@ -7,6 +7,9 @@
 
 엔진 판정 로직을 복제하지 않는 것이 핵심이다. 임계값(신뢰도 0.85, 화질 0.6)이
 엔진과 어긋나면 업로드 화면과 최종 심사 결과가 달라진다.
+
+공통 OCR 블록은 CODE_PAGE_IMAGE_SHARED·RESIDENT_HISTORY_REASON_LEGEND·_repeats_from_shared_image·_check_resident_pages뿐이며
+두 저장소에서 같아야 한다(common_ocr_parity.MIXED include). 나머지 규칙은 사업별이다.
 """
 
 from dataclasses import dataclass, field
@@ -65,6 +68,8 @@ CODE_ISSUE_DATE_MISSING = "ISSUE_DATE_MISSING"
 CODE_VIEW_ONLY_DOCUMENT = "VIEW_ONLY_DOCUMENT"
 CODE_ADDRESS_HISTORY_INCOMPLETE = "ADDRESS_HISTORY_INCOMPLETE"
 #: 주소이력불확실사유 코드 설명 (ocr/localocr._from_resident, 두 사업 공통 판독 신호). 담당자 세부 사유 문구용.
+#: 사유 코드를 localocr._from_resident에 더하면 여기에도 더한다(담당자 세부 사유에 설명 없는 코드가 남지 않게).
+#: 시험: tests/test_resident_history_incomplete.py·test_p2_resident_uploads.py (CI 필수), engine_v2/tests/test_p2_resident.py.
 RESIDENT_HISTORY_REASON_LEGEND = (
     "NUMBER_GAP 번호 누락, NUMBER_UNREADABLE 번호 판독 실패, EMPTY_PAGE 표 머리글만 읽힌 쪽, "
     "NUMBER_START 순번이 1로 시작하지 않음, UNREAD_ROWS 표를 못 찾은 쪽의 이력 번호, "
@@ -995,7 +1000,9 @@ def _check_document(
 
     if (ocr.detected_doc_type is DocType.RESIDENT_ABSTRACT and req.accepts(ocr.detected_doc_type)
             and ocr.fields.get("주소이력상태") == "불확실"):
-        # 11-18: missing ordinals or a table page without rows may hide history rows; 전입일 is not used.
+        # 주소이력상태=불확실(ocr/localocr._from_resident 주소이력불확실사유: 11-18 순번·빈 표, 11-21 후속 표, 11-26 시작 번호·
+        # 표 밖 번호·끝 표시·스캔 안전장치). 확인필요만 낸다: 전입일·현주소시도는 '불확실'이라 자동 판정에 쓰이지 않고,
+        # 다른 확정 FAIL은 그대로다.
         findings.append(CheckFinding(
             CODE_ADDRESS_HISTORY_INCOMPLETE,
             "초본 주소 이력 일부를 읽지 못했을 수 있습니다. 전입일과 주소 이력은 담당자가 원본에서 확인합니다.",

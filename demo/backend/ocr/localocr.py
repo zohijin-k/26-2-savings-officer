@@ -277,18 +277,23 @@ def unshown_text_pages(path: Path) -> list[int]:
     return pages
 
 
-#: 11-30 (D10): 글자층 초본의 판정값을 렌더링 OCR로 대조할 때의 해상도. 72dpi 화소 비교(SHOWN_TEXT_CHECK_DPI)와 달리 글자를
-#: 읽어야 하므로 작은 글자(약 6pt)도 판독기 입력 높이에 닿는 값이다.
-TEXT_OCR_CHECK_DPI = 300
-TEXT_OCR_MISMATCH = "TEXT_OCR_MISMATCH"    # 판정에 쓴 글자층 값 자리를 렌더링해 읽으면 다른 값이다(뒤에 :issue,name,birth,mark)
-TEXT_OCR_UNCHECKED = "TEXT_OCR_UNCHECKED"  # 그 대조를 끝내지 못했다(값 위치를 못 찾음, 쪽 한도, OCR 오류)
-#: 대조할 자리 수 상한. 정상 초본은 쪽마다 약 6곳(실측: 발급일 1, 성명 2, 생년월일 2, 쪽표기 1 — 20쪽 121곳)이라 OCR 쪽 한도 30쪽이면
-#: 180곳쯤이다. 글자층에 같은 값을 수천 번 넣으면 자리마다 OCR을 돌려 판독 자리를 시한까지 붙잡으므로, 쪽당 8곳을 넘으면 OCR 없이
-#: TEXT_OCR_UNCHECKED:PLACES(담당자 확인). 한 자리 OCR은 약 35ms(M2) — 상한까지 가도 10초 안쪽.
+#: 11-30 (D10): 글자층 초본의 판정값을 렌더링 OCR로 대조한다(text_values_not_shown). 판정값 글자 높이가 이 화소쯤 되도록 해상도를 고른다
+#: (작은 6pt 글자는 300dpi 상한, 큰 글자는 낮춰 그림 크기를 묶는다).
+TEXT_OCR_GLYPH_PX = 40
+TEXT_OCR_DPI_RANGE = (100, 300)
+#: 한 번 자르는 그림·대조 전체의 화소 상한과 시간 상한. 넘으면 OCR 없이 TEXT_OCR_UNCHECKED(담당자 확인) — 짜 맞춘 큰 쪽·큰 글자로
+#: 판독 자리를 오래 붙잡지 못하게(독립 검토: 3000pt 쪽의 400pt 이름 한 자리가 1.3GB·10초).
+MAX_TEXT_OCR_CROP_PIXELS = 6_000_000
+MAX_TEXT_OCR_TOTAL_PIXELS = 120_000_000
+MAX_TEXT_OCR_SECONDS = 60
+#: 대조할 쪽표기 자리 수 상한(쪽마다 1곳, OCR 쪽 한도 30쪽의 8배). 넘으면 OCR 없이 TEXT_OCR_UNCHECKED:PLACES.
 MAX_TEXT_OCR_PLACES = 8 * 30
-_TEXT_DATE = re.compile(r"((?:19|20)\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?")
-_TEXT_RRN_FRONT = re.compile(r"(\d{6})\s*-\s*[\d*]")
-_TEXT_MARK = re.compile(r"(?=(?<![\d/])(\d{1,2})\s*/\s*(\d{1,2})(?![\d/]))")  # 날짜 조각(2026/01/03)은 쪽표기가 아니다
+TEXT_OCR_MISMATCH = "TEXT_OCR_MISMATCH"    # 판정에 쓴 글자층 글자 자리를 렌더링해 읽으면 다른 값이다(뒤에 :issue,applicant,mark)
+TEXT_OCR_UNCHECKED = "TEXT_OCR_UNCHECKED"  # 그 대조를 끝내지 못했다(판정 글자 위치를 못 찾음·상자 없음, OCR이 아무것도 못 읽음, 한도, 오류)
+_TEXT_MARK = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])")
+_TEXT_PUNCT = re.compile(r"[\s:：.,·\-/()（）\[\]~]")
+#: 자리를 넓혀 한 번 더 읽는 둘레(글자 높이의 가로·세로 배수). 작은 단독 글자('1 / 1')를 검출기가 첫 둘레에서 놓친다(11-30 실측).
+_SHOWN_CONTEXTS = ((2, 1), (4, 2))
 
 
 class TextOcrUnchecked(Exception):
@@ -299,112 +304,200 @@ class TextOcrUnchecked(Exception):
         self.code = code
 
 
-def _text_lines(page, pymupdf) -> list[tuple[str, list]]:
-    """글자층 줄마다 (글자를 이은 문자열, 글자 상자 목록). 문자열의 i번째 글자의 상자가 목록의 i번째다."""
-    lines = []
+def _squeezed_chars(page, pymupdf) -> list[tuple[str, object, int]]:
+    """쪽 글자층의 공백 아닌 글자를 읽는 순서대로: [(글자, 상자, 줄 번호)]. 이어 붙이면 pdftext._squeeze(page.get_text())와 같아야 한다."""
+    out, line_no = [], 0
     for block in page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]:
         for line in block.get("lines", []):
-            chars = [char for span in line["spans"] for char in span["chars"]]
-            lines.append(("".join(char["c"] for char in chars), [pymupdf.Rect(char["bbox"]) for char in chars]))
-    return lines
+            line_no += 1
+            out += [(char["c"], pymupdf.Rect(char["bbox"]), line_no)
+                    for span in line["spans"] for char in span["chars"] if not char["c"].isspace()]
+    return out
 
 
-def _value_places(page, kind: str, value, pymupdf) -> list[tuple[str, object]]:
-    """판정값 하나가 이 쪽 글자층에 나오는 모든 자리: [(그 자리 글자, 글자 상자들을 합친 사각형)]."""
+def _runs(chars: list, start: int, end: int, kind: str, name_span=None) -> list[dict]:
+    """판정 글자 chars[start:end]를 줄마다 나눈 대조 단위. 상자가 비어 있는 글자가 하나라도 있으면 확인할 수 없다(폭 0 글자 등)."""
+    picked = chars[start:end]
+    if not picked or any(box.is_empty or box.width <= 0 or box.height <= 0 for _, box, _ in picked):
+        raise TextOcrUnchecked(f"EMPTY_BOX_{kind.upper()}")
+    runs: list[dict] = []
+    for offset, (char, box, line) in enumerate(picked, start):
+        if not runs or runs[-1]["line"] != line:
+            runs.append({"kind": kind, "line": line, "text": "", "name": "", "rect": box, "heights": []})
+        run = runs[-1]
+        run["text"] += char
+        run["rect"] = run["rect"] | box
+        run["heights"].append(box.height)
+        if name_span and name_span[0] <= offset < name_span[1]:
+            run["name"] += char
+    return runs
+
+
+def _deciding_runs(page, fields: dict, pymupdf) -> list[dict]:
+    """첫 쪽에서 PdfText 추출기가 발급일·신청인 성명·생년월일을 읽은 바로 그 글자(첫 일치)의 자리.
+
+    값을 다시 찾지 않고 추출기와 같은 정규식(pdftext._ISSUE_LABEL_RE·_APPLICANT_RE)을 같은 공백 없는 글자층 문자열에 돌려 그 일치의
+    글자만 쓴다 — 다른 곳에 보이는 같은 값(주소 줄 날짜 등)이 대신 '보임'이 되지 않게(독립 검토가 이렇게 뚫었다).
+    """
+    from .pdftext import _APPLICANT_RE, _ISSUE_LABEL_RE, _squeeze
+
+    chars = _squeezed_chars(page, pymupdf)
+    squeezed = "".join(char for char, _, _ in chars)
+    if squeezed != _squeeze(page.get_text()):
+        raise TextOcrUnchecked("TEXT_MAP")
+    runs: list[dict] = []
+    if fields.get("발급일"):
+        match = _ISSUE_LABEL_RE.search(squeezed)
+        parsed = _date_iso(match.groups()) if match else None
+        if parsed != fields["발급일"]:
+            raise TextOcrUnchecked("UNLOCATED_ISSUE")
+        runs += _runs(chars, match.start(), match.end(), "issue")
+    if fields.get("초본신청인성명") or fields.get("초본신청인생년월일"):
+        match = _APPLICANT_RE.search(squeezed)
+        digits = re.sub(r"\D", "", match.group(2)) if match else ""
+        if (not match or match.group(1) != (fields.get("초본신청인성명") or "").replace(" ", "")
+                or f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}" != fields.get("초본신청인생년월일")):
+            raise TextOcrUnchecked("UNLOCATED_APPLICANT")
+        runs += _runs(chars, match.start(), match.end(), "applicant", name_span=match.span(1))
+    return runs
+
+
+def _date_iso(groups) -> str | None:
     from datetime import date
 
-    found = []
-    for text, boxes in _text_lines(page, pymupdf):
-        if kind in ("issue", "birth"):
-            for match in _TEXT_DATE.finditer(text):
-                try:
-                    if date(int(match[1]), int(match[2]), int(match[3])).isoformat() == value:
-                        found.append((match.group(0), boxes[match.start():match.end()]))
-                except ValueError:
-                    continue
-            if kind == "birth":  # 주민번호 앞자리(YYMMDD-)도 생년월일의 근거가 된다
-                for match in _TEXT_RRN_FRONT.finditer(text):
-                    if match[1] == value[2:].replace("-", ""):
-                        found.append((match[1], boxes[match.start():match.start() + 6]))
-        elif kind == "name":
-            letters = [(i, c) for i, c in enumerate(text) if not c.isspace()]
-            squeezed = "".join(c for _, c in letters)
-            for match in re.finditer(re.escape(value), squeezed):
-                found.append((value, [boxes[letters[k][0]] for k in range(match.start(), match.end())]))
-        else:  # mark: (n, N)
-            for match in _TEXT_MARK.finditer(text):
-                if (int(match[1]), int(match[2])) == value:
-                    end = text.index(match[2], text.index("/", match.start())) + len(match[2])
-                    found.append((text[match.start():end], boxes[match.start():end]))
-    places = []
-    for raw, char_boxes in found:
-        char_boxes = [box for box in char_boxes if not box.is_empty]
-        if char_boxes:
-            rect = char_boxes[0]
-            for box in char_boxes[1:]:
-                rect |= box
-            places.append((raw, rect))
-    return places
+    try:
+        return date(int(groups[0]), int(groups[1]), int(groups[2])).isoformat()
+    except (TypeError, ValueError):
+        return None
 
 
-def _ocr_crop(page, clip, engine: str) -> list[tuple[object, str]]:
-    """쪽의 clip 부분을 TEXT_OCR_CHECK_DPI로 그려 OCR한 단어들: [(쪽 좌표 사각형, 글자)]. 시험은 이 함수를 바꿔 끼운다."""
+def _mark_runs(document, marks: list, pymupdf) -> list[dict]:
+    """쪽표기 n/N마다 그 쪽에서 쪽표기로 읽힌 글자층 단어(_join_page_marks, LocalOcr가 쓰는 단어와 같다)의 자리."""
+    runs = []
+    for index, mark in enumerate(marks):
+        if not (isinstance(mark, (list, tuple)) and len(mark) == 2) or index >= document.page_count:
+            continue  # 쪽표기를 못 읽은 쪽(null)은 다른 규칙이 확인필요로 보낸다
+        page = document[index]
+        found = [w for w in _join_page_marks(page.get_text("words", sort=True))
+                 if (m := _TEXT_MARK.fullmatch(re.sub(r"\s", "", w[4]))) and (int(m[1]), int(m[2])) == tuple(map(int, mark))]
+        if not found:
+            raise TextOcrUnchecked("UNLOCATED_MARK")
+        for word in found:
+            box = pymupdf.Rect(word[:4])
+            if box.is_empty or box.width <= 0 or box.height <= 0:
+                raise TextOcrUnchecked("EMPTY_BOX_MARK")
+            runs.append({"kind": "mark", "page": index, "text": re.sub(r"\s", "", word[4]), "name": "", "rect": box,
+                         "heights": [box.height]})
+    return runs
+
+
+class _Budget:
+    """대조 하나의 화소·시간 예산."""
+
+    def __init__(self) -> None:
+        import time
+
+        self.pixels, self.deadline = 0, time.monotonic() + MAX_TEXT_OCR_SECONDS
+
+    def spend(self, pixels: int) -> None:
+        import time
+
+        self.pixels += pixels
+        if self.pixels > MAX_TEXT_OCR_TOTAL_PIXELS or time.monotonic() > self.deadline:
+            raise TextOcrUnchecked("BUDGET")
+
+
+def _ocr_crop(page, clip, engine: str, dpi: float) -> list[tuple[object, str]]:
+    """쪽의 clip 부분을 회색조로 그려 OCR한 단어들: [(쪽 좌표 사각형, 글자)]. 시험은 이 함수를 바꿔 끼운다.
+
+    회색조는 색 글자(파란·남색 쪽표기)를 검출기가 놓치던 것을 고친다(11-30 독립 검토). 대비를 높이지는 않는다 — 바탕에 가까운 옅은
+    글자는 여전히 읽히지 않아야 한다(숨긴 새 발급일)."""
     import pymupdf
     from engine_v2.pipeline import ocr as v2ocr
 
-    pix = page.get_pixmap(dpi=TEXT_OCR_CHECK_DPI, clip=clip, alpha=False)
+    # dpi는 글자 높이에서 계산한 실수다. get_pixmap(dpi=)는 정수만 받아(TypeError) 배율 행렬로 그린다.
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), clip=clip, colorspace=pymupdf.csGRAY, alpha=False)
     sx, sy = pix.width / clip.width, pix.height / clip.height
     words = v2ocr.ENGINES[engine](pix.tobytes("png"), (pix.width, pix.height))
     return [(pymupdf.Rect(clip.x0 + w.bbox_px[0] / sx, clip.y0 + w.bbox_px[1] / sy,
                           clip.x0 + w.bbox_px[2] / sx, clip.y0 + w.bbox_px[3] / sy), w.text) for w in words]
 
 
-#: OCR할 둘레(글자 높이의 가로·세로 배수). 첫 판으로 같은 값이 보이지 않으면 더 넓게 한 번 더 읽는다(아래 _shows).
-_SHOWN_CONTEXTS = ((2, 1), (4, 2))
-
-
-def _shown_at(page, rect, engine: str, context=_SHOWN_CONTEXTS[0]) -> str:
-    """rect 자리에 사람이 보는 글자: 둘레를 넉넉히(글자 높이 × context) 잘라 OCR하고, rect와 겹치는 단어만 x 순서로 잇는다.
-    딱 맞게 자르면 검출기가 글자를 놓치거나 잘못 읽는다(실측: '1/1' → '77'). 겹치는 단어만 보므로 옆 줄 글자는 섞이지 않는다."""
-    h = max(rect.height, 4.0)
+def _shown_in(page, run: dict, engine: str, context, budget: _Budget) -> str | None:
+    """run 자리에 사람이 보는 글자. 둘레를 넓혀 잘라 OCR하되 **run 상자 안에 중심이 있고 글자 높이가 비슷한** 단어만 x 순서로 잇는다
+    (옆 줄·옆 칸의 같은 숫자, 큰 글자로 숨긴 값이 덮은 다른 보이는 글자가 섞이지 않게). OCR이 아무 글자도 못 읽으면 None."""
+    rect = run["rect"]
+    h = max(sorted(run["heights"])[len(run["heights"]) // 2], 1.0)
     clip = (rect + (-context[0] * h, -context[1] * h, context[0] * h, context[1] * h)) & page.rect
     if clip.is_empty:
-        return ""
-    words = []
-    for box, text in _ocr_crop(page, clip, engine):
-        middle = (box.y0 + box.y1) / 2
-        if rect.y0 - .25 * h <= middle <= rect.y1 + .25 * h and box.x1 > rect.x0 and box.x0 < rect.x1:
-            words.append((box.x0, text))
-    return " ".join(text for _, text in sorted(words, key=lambda item: item[0]))
+        return None
+    dpi = min(max(TEXT_OCR_GLYPH_PX * 72 / h, TEXT_OCR_DPI_RANGE[0]), TEXT_OCR_DPI_RANGE[1])
+    pixels = clip.width * clip.height * (dpi / 72) ** 2
+    if pixels > MAX_TEXT_OCR_CROP_PIXELS:
+        dpi *= (MAX_TEXT_OCR_CROP_PIXELS / pixels) ** .5
+        pixels = MAX_TEXT_OCR_CROP_PIXELS
+        if dpi < 36:
+            raise TextOcrUnchecked("CROP_PIXELS")
+    budget.spend(int(pixels))
+    words = _ocr_crop(page, clip, engine, dpi)
+    if not words:
+        return None
+    inside = rect + (-.3 * h, -.3 * h, .3 * h, .3 * h)
+    keep = [(box.x0, text) for box, text in words
+            if inside.contains(_center(box)) and .5 * h <= box.height <= 1.8 * h]
+    return " ".join(text for _, text in sorted(keep, key=lambda item: item[0]))
 
 
-def _shows_same(kind: str, raw: str, shown: str) -> bool:
-    if kind == "name":
-        return raw in re.sub(r"\s", "", shown)
-    if kind == "mark":  # 띄어 쓴 쪽표기('1 / 1')와 숫자 사이에 끼는 공백('1 0/10')은 OCR이 공백을 넣은 것이다
-        want = tuple(int(n) for n in re.findall(r"\d+", raw))
-        return any((int(m[1]), int(m[2])) == want for m in _TEXT_MARK.finditer(re.sub(r"\s", "", shown)))
-    digits = re.sub(r"\D", "", raw)
-    return bool(digits) and digits in re.sub(r"\D", "", shown)
+def _center(box):
+    import pymupdf
+
+    return pymupdf.Point((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
 
 
-def _shows(kind: str, raw: str, page, rect, engine: str) -> bool:
-    """그 자리에 같은 값이 보이는가. 첫 둘레에서 아니면 넓은 둘레로 한 번 더 — 작은 단독 글자('1 / 1', '1 /3')를 검출기가 놓치던
-    정상 초본(11-30 실측 3건)을 위해서다. 짜 맞춘 PDF는 두 둘레 모두 다른 값이 보이므로 그대로 잡힌다."""
-    return any(_shows_same(kind, raw, _shown_at(page, rect, engine, context)) for context in _SHOWN_CONTEXTS)
+def _in_order(part: str, whole: str) -> int:
+    """part 글자 가운데 whole에 같은 순서로 나오는 글자 수(가장 긴 공통 부분열)."""
+    prev = [0] * (len(whole) + 1)
+    for a in part:
+        cur = [0]
+        for j, b in enumerate(whole):
+            cur.append(prev[j] + 1 if a == b else max(prev[j + 1], cur[j]))
+        prev = cur
+    return prev[-1]
+
+
+def _shows_same(run: dict, shown: str) -> bool:
+    """사람이 보는 글자(shown)가 판정 글자 run과 같은가. 비교 전에 공백·문장부호를 지운다.
+
+    숫자: run의 숫자열이 shown 숫자열 안에 그대로 이어서 있고, 남는 숫자는 4개까지(문서번호 같은 다른 숫자열 밑에 숨긴 날짜를 막는다).
+    이름: 신청인 성명은 그대로 있어야 한다. 그 밖의 한글(라벨, 년·월·일): 70% 이상이 같은 순서로 있어야 한다(OCR이 끝 '일' 한 글자를
+    놓치는 것은 허용). 쪽표기: n/N 값이 같아야 한다."""
+    if run["kind"] == "mark":
+        want = _TEXT_MARK.fullmatch(run["text"])
+        return any((m[1], m[2]) == (want[1], want[2]) for m in _TEXT_MARK.finditer(re.sub(r"\s", "", shown)))
+    text, seen = _TEXT_PUNCT.sub("", run["text"]), _TEXT_PUNCT.sub("", shown)
+    digits, seen_digits = re.sub(r"\D", "", text), re.sub(r"\D", "", seen)
+    if digits and (digits not in seen_digits or len(seen_digits) > len(digits) + 4):
+        return False
+    if run["name"] and run["name"] not in re.sub(r"[^가-힣]", "", seen):
+        return False
+    other = re.sub(r"[^가-힣]", "", text.replace(run["name"], "", 1) if run["name"] else text)
+    return len(other) < 2 or _in_order(other, re.sub(r"[^가-힣]", "", seen)) >= .7 * len(other)
 
 
 def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> list[str]:
-    """11-30 (D10): 글자층 초본의 판정값이 화면에 그 값으로 보이는가 — 렌더링 OCR 대조. 다르게 보인 값 종류 목록을 돌려준다.
+    """11-30 (D10): 글자층 초본에서 판정에 쓴 글자가 화면에 그 글자로 보이는가 — 렌더링 OCR 대조. 다르게 보인 종류를 돌려준다.
 
     unshown_text_pages(화소 비교)는 '그 글자 자리에 아무 잉크도 없음'만 본다. 그래서 숨긴 새 발급일을 보이는 옛 발급일 **밑에**
     깔거나(새 날짜 → 덮개 → 옛 날짜), 다른 사람 초본의 보이는 신청인 줄 밑에 신청인 이름을 흰 글자로 깔거나, 글자 모양은 옛 날짜인데
     ToUnicode·ActualText로 새 날짜를 내주는 PDF가 글자층 값으로 자동 PASS였다(verification-handoff2-20261130, 두 사업 모두).
-    여기서는 판정에 쓰는 값 — 발급일(issue), 초본 신청인 성명(name)·생년월일(birth), 쪽표기(mark) — 이 글자층에 나오는 **모든**
-    자리를 TEXT_OCR_CHECK_DPI로 그려 같은 OCR 엔진으로 읽고, 그 자리에 그 값이 보여야 한다. 하나라도 다르면 그 종류를 돌려준다.
+
+    대조 대상은 PdfText 추출기가 **실제로 읽은 글자**다: 첫 쪽 발급일 라벨+날짜, 신청인 성명+생년월일(_deciding_runs — 같은 정규식의
+    첫 일치), 그리고 각 쪽 쪽표기 단어(_mark_runs). 그 글자를 줄마다 나눠 둘레와 함께 회색조로 그려 같은 OCR 엔진으로 읽고(_shown_in),
+    그 자리에 그 글자가 보여야 한다(_shows_same). 첫 둘레에서 아니면 더 넓게 한 번 더 읽는다. 종류: issue, applicant, mark.
     OCR 결과로 PASS를 만들지 않는다(대조가 맞아도 글자층 판독을 그대로 둘 뿐) — OCR 오독은 담당자 확인으로만 이어진다.
-    판정값이 있는데 글자층에서 그 자리를 하나도 못 찾거나, 자리가 MAX_TEXT_OCR_PLACES를 넘거나, 쪽 수가 OCR 쪽 한도를 넘으면
-    TextOcrUnchecked(코드)·OcrWorkloadExceeded.
+    TextOcrUnchecked: 글자층 문자열을 글자 상자로 되짚지 못함(TEXT_MAP), 판정 글자를 못 찾음(UNLOCATED_*), 판정 글자 상자가 비었음
+    (EMPTY_BOX_*), OCR이 그 자리에서 아무 글자도 못 읽음(NO_TEXT_*), 화소·시간 예산(CROP_PIXELS·BUDGET), 쪽표기 자리 수(PLACES),
+    암호(ENCRYPTED). 쪽 수가 OCR 쪽 한도를 넘으면 OcrWorkloadExceeded.
     판정 규칙(발급일 기준일·본인 대조)은 사업마다 다르지만, 이 대조는 '판정에 쓴 글자 = 보이는 글자'라는 공통 판독 일관성이다.
     문서 진위(보이는 글자 자체를 고친 PDF)는 이 대조로 알 수 없다. 시험: demo/backend/tests/test_text_ocr_crosscheck.py.
     """
@@ -413,22 +506,12 @@ def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> li
     import pymupdf
     from engine_v2.pipeline import limits
 
-    values = []
-    if fields.get("발급일"):
-        values.append(("issue", fields["발급일"]))
-    if fields.get("초본신청인성명"):
-        values.append(("name", fields["초본신청인성명"].replace(" ", "")))
-    if fields.get("초본신청인생년월일"):
-        values.append(("birth", fields["초본신청인생년월일"]))
     try:
         marks = json.loads(fields.get("쪽표기자료") or "{}").get("markers") or []
     except (ValueError, AttributeError):
         marks = []
-    # 쪽표기를 못 읽은 쪽은 null로 온다(그 쪽은 다른 규칙이 확인필요로 보낸다) — 대조할 값이 없다.
-    values += [("mark", (int(m[0]), int(m[1]))) for m in marks if isinstance(m, (list, tuple)) and len(m) == 2]
-    if not values:
-        return []
     differ: list[str] = []
+    budget = _Budget()
     with pymupdf.open(path) as document:
         if document.needs_pass:
             raise TextOcrUnchecked("ENCRYPTED")
@@ -439,17 +522,23 @@ def text_values_not_shown(path: Path, fields: dict[str, str], engine: str) -> li
             # 읽는 것처럼 글자가 바로 선 그림을 OCR한다 — 회전한 쪽을 그대로 자르면 자리가 어긋나 정상 초본이 대조에 실패했다.
             if page.rotation:
                 page.set_rotation(0)
-        found = []
-        for kind, value in values:
-            places = [(page, raw, rect) for page in document for raw, rect in _value_places(page, kind, value, pymupdf)]
-            if not places:
-                raise TextOcrUnchecked(f"UNLOCATED_{kind.upper()}")
-            found.append((kind, places))
-        if sum(len(places) for _, places in found) > MAX_TEXT_OCR_PLACES:
+        runs = [(0, run) for run in _deciding_runs(document[0], fields, pymupdf)]
+        mark_runs = _mark_runs(document, marks, pymupdf)
+        if len(mark_runs) > MAX_TEXT_OCR_PLACES:
             raise TextOcrUnchecked("PLACES")
-        for kind, places in found:
-            if any(not _shows(kind, raw, page, rect, engine) for page, raw, rect in places):
-                differ.append(kind)
+        runs += [(run["page"], run) for run in mark_runs]
+        for index, run in runs:
+            page, seen_any, ok = document[index], False, False
+            for context in _SHOWN_CONTEXTS:
+                shown = _shown_in(page, run, engine, context, budget)
+                seen_any = seen_any or shown is not None
+                if shown is not None and _shows_same(run, shown):
+                    ok = True
+                    break
+            if not seen_any:
+                raise TextOcrUnchecked(f"NO_TEXT_{run['kind'].upper()}")
+            if not ok and run["kind"] not in differ:
+                differ.append(run["kind"])
     return differ
 
 

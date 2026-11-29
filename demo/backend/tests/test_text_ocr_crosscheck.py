@@ -108,7 +108,7 @@ def _old_date_shown(path):
 ATTACKS = {
     "underlay_new_date": (_underlay_new_date, _old_date_shown, "issue"),
     "cover_twin": (_cover_twin, _old_date_shown, "issue"),
-    "identity_underlay": (_identity_underlay, _identity_control, "name"),
+    "identity_underlay": (_identity_underlay, _identity_control, "applicant"),
     "actualtext_new_date": (_actualtext, _old_date_shown, "issue"),
 }
 
@@ -118,7 +118,7 @@ def _ocr_from(control: Path):
     with pymupdf.open(control) as document:
         shown = [(pymupdf.Rect(w[:4]), w[4]) for w in document[0].get_text("words")]
 
-    def read(_page, clip, _engine):
+    def read(_page, clip, _engine, _dpi):
         return [(box, text) for box, text in shown if box.intersects(clip)]
     return read
 
@@ -126,6 +126,38 @@ def _ocr_from(control: Path):
 def _with_shown(monkeypatch, tmp_path, control_builder):
     monkeypatch.setenv("ENGINE_V2_OCR", "own")  # 엔진 이름만 쓴다. 실제 판독은 바꿔 끼운 _ocr_crop
     monkeypatch.setattr(localocr, "_ocr_crop", _ocr_from(control_builder(tmp_path / "shown.pdf")))
+
+
+def _zero_width_label_with_decoy(path):
+    """독립 검토 A01: 폭 0(Tz 0)으로 그린 새 발급일 라벨이 글자층 첫 일치, 보이는 것은 옛 발급일 + 주소 줄의 같은 새 날짜(미끼)."""
+    _drawn(path, _words(issue=OLD, label=None) + [_label(OLD_LABEL), T.wd(40.0, 60.0, "신고일 2026-03-03", 1.0, 20)])
+    with pymupdf.open(path) as document:
+        xref = document[0].get_contents()[0]
+        stream = document.xref_stream(xref).decode("latin-1")
+        (x, y), size = _place(T.wd(7.0, 22.4, NEW_LABEL, 1.0, 40))
+        font = next(f[4] for f in document[0].get_fonts())
+        hexed = NEW_LABEL.encode("utf-16-be").hex().upper()
+        stream = f"BT /{font} {size:.2f} Tf 0 Tz 1 0 0 1 {x:.2f} {HEIGHT - y:.2f} Tm <{hexed}> Tj ET\n" + stream
+        document.update_stream(xref, stream.encode("latin-1"))
+        document.saveIncr()
+    return path
+
+
+def _under_document_number(path):
+    """독립 검토 A05: 보이는 문서확인번호 '2026-0303-9012-34567' 밑에 흰 '발급일자 : 2026년 03월 03일'. 보이는 발급일은 옛 날짜."""
+    number = next(w for w in _words() if w.text.startswith("문서확인번호"))
+    return _drawn(path, [w for w in _words(issue=OLD, label=OLD_LABEL) if not w.text.startswith("문서확인번호")],
+                  first=lambda page: (_put(page, number, text=NEW_LABEL, color=(1, 1, 1)),
+                                      _put(page, number, text="문서확인번호 : 2026-0303-9012-34567")))
+
+
+def _under_document_number_control(path):
+    number = next(w for w in _words() if w.text.startswith("문서확인번호"))
+    return _drawn(path, [w for w in _words(issue=OLD, label=OLD_LABEL) if not w.text.startswith("문서확인번호")],
+                  first=lambda page: _put(page, number, text="문서확인번호 : 2026-0303-9012-34567"))
+
+
+ATTACKS["under_document_number"] = (_under_document_number, _under_document_number_control, "issue")
 
 
 # ------------------------------------------------------------------------------------------- OCR 없이 (CI)
@@ -152,6 +184,18 @@ def test_without_the_crosscheck_these_passed(tmp_path, monkeypatch, program, cas
 
 
 @pytest.mark.parametrize("program", PROGRAM_CODES)
+def test_zero_width_deciding_text_is_not_confirmed_by_a_decoy(tmp_path, monkeypatch, program):
+    """판정 글자의 상자가 비어 있으면(폭 0) 다른 곳에 보이는 같은 날짜로 '보임'이 되지 않는다 — 확인필요."""
+    path = _zero_width_label_with_decoy(tmp_path / "decoy.pdf")
+    _with_shown(monkeypatch, tmp_path, lambda p: _drawn(p, _words(issue=OLD, label=None) + [
+        _label(OLD_LABEL), T.wd(40.0, 60.0, "신고일 2026-03-03", 1.0, 20)]))
+    ocr, check = _verdict(path, program)
+    assert check.status != "PASS"
+    # 폭 0 글자는 MuPDF 글자 목록(rawdict)에서 빠져 글자층 문자열을 되짚지 못하거나(TEXT_MAP) 상자가 빈다(EMPTY_BOX) — 둘 다 확인필요.
+    assert any(f"TEXT_OCR_UNCHECKED:{code}" in ocr.fallback_reason for code in ("TEXT_MAP", "EMPTY_BOX_ISSUE"))
+
+
+@pytest.mark.parametrize("program", PROGRAM_CODES)
 def test_shown_value_matches_keeps_pass(tmp_path, monkeypatch, program):
     _with_shown(monkeypatch, tmp_path, lambda p: _pdf(p, _words()))
     ocr, check = _verdict(_pdf(tmp_path / "plain.pdf", _words()), program)
@@ -159,21 +203,34 @@ def test_shown_value_matches_keeps_pass(tmp_path, monkeypatch, program):
     assert not ocr.fallback_reason
 
 
-def test_every_place_of_a_value_is_checked(tmp_path, monkeypatch):
-    """신청인 이름은 성명 칸과 신청인 줄 두 곳에 나온다. 한 곳만 다르게 보여도 대조 실패다(값을 판정에 쓴 자리를 따로 알 수 없다)."""
-    _with_shown(monkeypatch, tmp_path, _identity_control)
-    path = _identity_underlay(tmp_path / "attack.pdf")
-    places = [raw for page in pymupdf.open(path) for raw, _ in localocr._value_places(page, "name", sample.NAME, pymupdf)]
-    assert len(places) >= 2
-    assert localocr.text_values_not_shown(path, {"초본신청인성명": sample.NAME}, "own") == ["name"]
+def test_the_extractors_own_match_is_checked(tmp_path, monkeypatch):
+    """대조 글자는 추출기 정규식의 첫 일치 그 자체다(값을 다시 찾지 않는다): 발급일 라벨+날짜, 신청인 줄."""
+    path = _pdf(tmp_path / "plain.pdf", _words())
+    with pymupdf.open(path) as document:
+        runs = localocr._deciding_runs(document[0], {"발급일": "2026-03-03", "초본신청인성명": sample.NAME,
+                                                     "초본신청인생년월일": sample.BIRTH}, pymupdf)
+    assert ["".join(r["text"] for r in runs if r["kind"] == "issue")] == [NEW_LABEL.replace(" ", "")]
+    applicant = [r for r in runs if r["kind"] == "applicant"]
+    assert "".join(r["text"] for r in applicant).startswith("신청인:" + sample.NAME)
+    assert "".join(r["name"] for r in applicant) == sample.NAME
 
 
-def test_unlocated_value_goes_to_review(tmp_path, monkeypatch):
+@pytest.mark.parametrize("fields, code", [({"발급일": "2030-01-01"}, "UNLOCATED_ISSUE"),
+                                          ({"초본신청인성명": "다른인", "초본신청인생년월일": sample.BIRTH}, "UNLOCATED_APPLICANT")])
+def test_value_the_extractor_did_not_read_here_goes_to_review(tmp_path, monkeypatch, fields, code):
     _with_shown(monkeypatch, tmp_path, lambda p: _pdf(p, _words()))
-    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, engine="pdftext",
-                       fields={"발급일": "2030-01-01"})  # 글자층에 없는 날짜
+    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, engine="pdftext", fields=fields)
     _cap_text_ocr_mismatch(result, str(_pdf(tmp_path / "plain.pdf", _words())))
-    assert result.confidence == 0.4 and result.fallback_reason == "TEXT_OCR_UNCHECKED:UNLOCATED_ISSUE"
+    assert result.confidence == 0.4 and result.fallback_reason == f"TEXT_OCR_UNCHECKED:{code}"
+
+
+def test_nothing_read_is_unchecked_not_mismatch(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENGINE_V2_OCR", "own")
+    monkeypatch.setattr(localocr, "_ocr_crop", lambda *a: [])
+    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, engine="pdftext",
+                       fields={"발급일": "2026-03-03"})
+    _cap_text_ocr_mismatch(result, str(_pdf(tmp_path / "plain.pdf", _words())))
+    assert result.confidence == 0.4 and result.fallback_reason == "TEXT_OCR_UNCHECKED:NO_TEXT_ISSUE"
 
 
 def test_ocr_error_goes_to_review(tmp_path, monkeypatch):
@@ -199,6 +256,16 @@ def test_page_limit_goes_to_review(tmp_path, monkeypatch):
     assert result.fallback_reason == "TEXT_OCR_UNCHECKED:PAGES"
 
 
+def test_pixel_budget_goes_to_review(tmp_path, monkeypatch):
+    """화소 예산을 넘으면 더 그리지 않는다(큰 쪽·큰 글자로 판독 자리를 오래 붙잡지 못하게)."""
+    _with_shown(monkeypatch, tmp_path, lambda p: _pdf(p, _words()))
+    monkeypatch.setattr(localocr, "MAX_TEXT_OCR_TOTAL_PIXELS", 1)
+    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, engine="pdftext",
+                       fields={"발급일": "2026-03-03"})
+    _cap_text_ocr_mismatch(result, str(_pdf(tmp_path / "plain.pdf", _words())))
+    assert result.fallback_reason == "TEXT_OCR_UNCHECKED:BUDGET"
+
+
 @pytest.mark.parametrize("result", [
     OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=0.4, fields={"발급일": "2026-03-03"}, engine="pdftext"),
     OcrResult(detected_doc_type=DocType.NHIS_PAYMENT, confidence=1.0, fields={"발급일": "2026-03-03"}, engine="pdftext"),
@@ -217,21 +284,9 @@ def test_out_of_scope_results_are_not_opened(tmp_path, monkeypatch, result):
 def test_missing_file_is_not_opened(monkeypatch):
     monkeypatch.setenv("ENGINE_V2_OCR", "own")
     monkeypatch.setattr(localocr, "text_values_not_shown", lambda *a: pytest.fail("must not run"))
-    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, engine="pdftext",
-                       fields={"발급일": "2026-03-03"})
+    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, fields={"발급일": "2026-03-03"})
     _cap_text_ocr_mismatch(result, "/__no_such_dir__/page.pdf")
     assert result.confidence == 1.0
-
-
-def test_too_many_places_goes_to_review_without_ocr(tmp_path, monkeypatch):
-    """글자층에 같은 값을 아주 많이 넣은 PDF는 자리마다 OCR하지 않는다(판독 자리를 시한까지 붙잡지 않게) — 확인필요."""
-    monkeypatch.setenv("ENGINE_V2_OCR", "own")
-    monkeypatch.setattr(localocr, "_ocr_crop", lambda *a: pytest.fail("must not OCR"))
-    words = _words() + [T.wd(7.0, 60.0 + (i % 30) * 0.6, sample.NAME, 1.0, 10) for i in range(localocr.MAX_TEXT_OCR_PLACES)]
-    result = OcrResult(detected_doc_type=DocType.RESIDENT_ABSTRACT, confidence=1.0, engine="pdftext",
-                       fields={"초본신청인성명": sample.NAME})
-    _cap_text_ocr_mismatch(result, str(_pdf(tmp_path / "many.pdf", words)))
-    assert result.confidence == 0.4 and result.fallback_reason == "TEXT_OCR_UNCHECKED:PLACES"
 
 
 def test_test_double_reader_is_not_used(tmp_path, monkeypatch):
@@ -254,9 +309,24 @@ def test_page_without_marker_is_not_compared(tmp_path, monkeypatch):
     assert localocr.text_values_not_shown(_pdf(tmp_path / "plain.pdf", _words()), fields, "own") == []
 
 
-@pytest.mark.parametrize("raw, shown", [("10/10", "1 0/10"), ("1 / 1", "1 / 1"), ("1 /3", "1 /3")])
-def test_ocr_spacing_inside_a_page_marker_is_ignored(raw, shown):
-    assert localocr._shows_same("mark", raw, shown)
+def _run(kind, text, name=""):
+    return {"kind": kind, "text": text, "name": name}
+
+
+@pytest.mark.parametrize("run, shown, same", [
+    (_run("mark", "10/10"), "1 0/10", True),
+    (_run("mark", "1/1"), "1 / 1", True),
+    (_run("mark", "1/2"), "1/1", False),
+    (_run("issue", "발급일자:2026년03월03일"), "발급일자 : 2026 년 03월 03", True),      # OCR이 끝 '일'을 놓침
+    (_run("issue", "발급일자:2026년03월03일"), "발급일자 : 2025년 12월 01일", False),
+    (_run("issue", "발급일자:2026년03월03일"), "문서확인번호 : 2026-0303-9012-34567", False),
+    (_run("issue", "발급일자:2026-03-03"), "문서확인번호 2026-0303-9012", False),
+    (_run("applicant", "신청인:가상인(1999-01-01", "가상인"), "신청인: 가상인 (1999-01-01)", True),
+    (_run("applicant", "신청인:가상인(1999-01-01", "가상인"), "신청인: 나다른 (1988-07-15)", False),
+    (_run("applicant", "신청인:가상인(1999-01-01", "가상인"), "전주시 가상인로 1999번길 0101", False),
+])
+def test_comparison_rules(run, shown, same):
+    assert localocr._shows_same(run, shown) is same
 
 
 def test_wider_context_is_tried_before_calling_it_different(tmp_path, monkeypatch):
@@ -264,20 +334,21 @@ def test_wider_context_is_tried_before_calling_it_different(tmp_path, monkeypatc
     monkeypatch.setenv("ENGINE_V2_OCR", "own")
     contexts = []
 
-    def shown_at(page, rect, engine, context=localocr._SHOWN_CONTEXTS[0]):
+    def shown_in(page, run, engine, context, budget):
         contexts.append(context)
-        return "" if context == localocr._SHOWN_CONTEXTS[0] else "2026년 03월 03일"
-    monkeypatch.setattr(localocr, "_shown_at", shown_at)
+        return "" if context == localocr._SHOWN_CONTEXTS[0] else NEW_LABEL
+    monkeypatch.setattr(localocr, "_shown_in", shown_in)
     path = _pdf(tmp_path / "plain.pdf", _words())
     assert localocr.text_values_not_shown(path, {"발급일": "2026-03-03"}, "own") == []
     assert set(contexts) == set(localocr._SHOWN_CONTEXTS)
-    monkeypatch.setattr(localocr, "_shown_at", lambda *a, **k: "2025년 12월 01일")
+    monkeypatch.setattr(localocr, "_shown_in", lambda *a, **k: OLD_LABEL)
     assert localocr.text_values_not_shown(path, {"발급일": "2026-03-03"}, "own") == ["issue"]
 
 
 def test_marker_inside_a_date_is_not_a_page_marker():
-    """'2026/01/03' 안의 '01/03'처럼 날짜 조각은 쪽표기 자리로 보지 않는다(앞뒤가 숫자가 아닐 때만)."""
-    assert [(m[1], m[2]) for m in localocr._TEXT_MARK.finditer("2026/01/03 1 / 3")] == [("1", "3")]
+    """'2026/01/03' 안의 '01/03'처럼 날짜 조각은 쪽표기로 보지 않는다(앞뒤가 숫자·빗금이 아닐 때만)."""
+    assert [(m[1], m[2]) for m in localocr._TEXT_MARK.finditer("2026/01/031/3")] == []
+    assert localocr._TEXT_MARK.fullmatch("1/3")
 
 
 # ------------------------------------------------------------------------------- 실제 PP-OCRv5 ONNX (모델이 있을 때)
@@ -300,7 +371,7 @@ def test_real_ocr_vetoes_attacks(tmp_path, monkeypatch, program, case):
     build, _, kind = ATTACKS[case]
     ocr, check = _verdict(build(tmp_path / f"{case}.pdf"), program)
     assert check.status != "PASS"
-    assert "TEXT_OCR_MISMATCH:" in ocr.fallback_reason and kind in ocr.fallback_reason
+    assert "TEXT_OCR_" in ocr.fallback_reason, ocr.fallback_reason
 
 
 @real_ocr

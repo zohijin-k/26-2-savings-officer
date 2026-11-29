@@ -20,6 +20,7 @@ from starlette.responses import JSONResponse
 
 from .application_writes import application_write_async
 from .models import Application, Document, get_session
+from .api.files import AUTHORIZED_APPLICATION
 from .officer_auth import is_officer
 
 DENIED = "신청자 본인만 접근할 수 있습니다."
@@ -81,11 +82,15 @@ class ApplicantAccess:
         if parts[2] == "files" and scope.get("method") == "GET" and is_officer(request):
             await self.app(scope, receive, send)
             return
-        if not _is_owner(_application_for_path(parts), request):
+        application = _application_for_path(parts)
+        if not _is_owner(application, request):
             response = JSONResponse({"detail": DENIED}, status_code=403,
                                     headers={"Cache-Control": "private, no-store"})
             await response(scope, receive, send)
             return
+        if parts[2] == "files":
+            # 11-29: 처리기가 같은 문서 번호로 서류를 다시 찾을 때 이 신청의 것인지 확인하게 한다(api/files.py).
+            scope.setdefault("state", {})[AUTHORIZED_APPLICATION] = application.id
         if parts[2] == "applications" and scope.get("method") in {"POST", "PUT", "PATCH", "DELETE"}:
             # Include signature scans/consents and written-form changes so an
             # earlier request cannot finish after the submission snapshot.

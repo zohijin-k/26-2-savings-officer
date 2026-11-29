@@ -17,7 +17,7 @@
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from ..models import Document, get_session
@@ -38,6 +38,10 @@ INLINE_MEDIA_TYPES = {
 #: 반드시 이 값이어야 한다. 검증 스크립트가 응답 헤더로 직접 확인한다.
 DISPOSITION = "inline"
 
+#: 신청자 접근 검사(applicant_access / generic_access)가 이 요청에 허락한 신청 번호를 남기는 요청 상태 이름.
+#: 담당자 열람은 남기지 않는다(담당자는 모든 원본을 볼 수 있다).
+AUTHORIZED_APPLICATION = "applicant_authorized_application"
+
 
 def _resolve(file_path: str) -> Path:
     """DB의 상대 경로 → 실제 파일. 저장소 밖으로 나가는 경로는 막는다."""
@@ -51,16 +55,25 @@ def _resolve(file_path: str) -> Path:
 
 
 @router.get("/{document_id}")
-def stream_document(document_id: int) -> FileResponse:
+def stream_document(document_id: int, request: Request = None) -> FileResponse:
     """업로드 원본을 브라우저 안에서 그대로 연다.
 
     `review_payload.documents[].file_ref`가 가리키는 주소가 이것이다
     (`engine_adapter.inject_file_refs`).
+
+    11-29: 신청자 요청이면, 여기서 찾은 서류가 접근 검사가 허락한 **그 신청의 것**인지 다시 확인한다. 접근 검사와 이
+    조회는 같은 문서 번호로 따로 찾는데, SQLite는 가장 큰 번호의 행을 지우면 그 번호를 다음 행에 다시 준다 — 그 사이에
+    신청자가 자기 서류를 지우고 다른 신청자의 업로드가 그 번호를 받으면 다른 사람의 원본이 나갔다(실제 서버 재현).
+    ``request``는 서버가 넣는다(요청 없이 직접 부르는 내부 도구는 검사 대상이 아니다).
     """
+    authorized = getattr(request.state, AUTHORIZED_APPLICATION, None) if request is not None else None
     with get_session() as s:
         row = s.get(Document, document_id)
         if row is None:
             raise HTTPException(404, "서류를 찾을 수 없습니다.")
+        if authorized is not None and row.application_id != authorized:
+            # 접근 검사의 거절과 같은 응답(없는 서류·남의 서류를 구별해 드러내지 않는다).
+            raise HTTPException(403, "신청자 본인만 접근할 수 있습니다.", headers={"Cache-Control": "private, no-store"})
         file_path = row.file_path
         file_format = (row.file_format or "").lower()
 

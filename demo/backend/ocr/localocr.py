@@ -163,6 +163,112 @@ def page_has_cover_image(path: Path) -> bool:
     return False
 
 
+#: 11-29 (RC 후속): 글자층 글자가 실제로 보이는지 견주는 렌더링 해상도. 72dpi는 1pt = 1화소다. 0.1pt 글자는 72dpi에서
+#: 화소를 하나도 바꾸지 않지만 144dpi에서는 바꾼다(verification-visual-20261129 X04). 해상도가 낮을수록 '보이지 않는 글자'를
+#: 넓게 잡고 비용도 작다(A4 한 쪽 두 번 그리기 수 ms).
+SHOWN_TEXT_CHECK_DPI = 72
+#: 판독 결과의 대체 사유(fallback_reason). 둘 다 신뢰도를 0.4 이하로 묶어 담당자 확인으로 보낸다(read_document).
+TEXT_NOT_SHOWN = "TEXT_NOT_SHOWN"              # 글자층에는 있으나 렌더링에 보이지 않는 글자가 있는 쪽이 있다
+TEXT_SHOWN_UNCHECKED = "TEXT_SHOWN_UNCHECKED"  # 그 확인을 끝내지 못했다(쪽 수·그림 크기 한도, 오류)
+_DRAWN_TEXT = 16 | 32  # MuPDF FZ_STEXT_FILLED | FZ_STEXT_STROKED: 칠하거나 윤곽을 그린 글자(렌더 모드 3 숨은 글자층 제외)
+
+
+def _drawn_chars(page, pymupdf) -> list:
+    """판독기가 받는 글자층 글자(get_text 기본 영역·클립) 중 칠하거나 그린 공백 아닌 글자: (span, char) 목록."""
+    text = page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_RAWDICT)
+    return [(span, char) for block in text["blocks"] for line in block.get("lines", ()) for span in line["spans"]
+            if span["char_flags"] & _DRAWN_TEXT for char in span["chars"] if char["c"].strip()]
+
+
+def _readable(text: str) -> bool:
+    """읽을 내용이 있는 글자인가: 글자·숫자·문장부호·기호. 공백·서식·제어·결합 문자와 대응을 모르는 글자(U+FFFD — Chrome 인쇄 PDF가
+    잉크 없이 남긴다)는 판독 내용이 아니므로 보지 않는다."""
+    import unicodedata
+
+    return bool(text) and text != "\ufffd" and unicodedata.category(text[0])[0] in "LNPS"
+
+
+def _reader_chars(page, pymupdf) -> list:
+    """판독기가 받는 글자층 글자(get_text 기본 영역·클립, 칠하거나 그린 글자 — 렌더 모드 3 제외) 중 읽을 내용이 있고 상자 넓이가
+    있는 것: (span, 글자, 상자). 넓이 0 상자는 한 글자 모양이 여러 문자로 대응될 때(합자 'fi', 풀어 쓴 자모) 뒤 문자에 붙으므로 뺀다
+    — 그 모양은 앞 문자의 상자로 본다."""
+    out = []
+    for span, char in _drawn_chars(page, pymupdf):
+        box = pymupdf.Rect(char["bbox"])
+        if _readable(char["c"]) and box.width > 0 and box.height > 0:
+            out.append((span, char["c"], box))
+    return out
+
+
+def unshown_text_pages(path: Path) -> list[int]:
+    """11-29 (RC 후속): 글자층이 판독기에 주는 글자 가운데 사람이 보는 렌더링에는 그 자리에 아무것도 보이지 않는 글자가 있는 쪽 번호(0부터).
+
+    PdfText·글자층 단어는 글자의 색·투명도·위에 덮인 것을 보지 않는다. 그래서 보이는 쪽에는 옛 발급일만 있고 흰 글자·흰 상자
+    밑·투명도 0·0.1pt·바탕과 같은 색·불투명 주석 밑·클립만 하는 글자(렌더 모드 7)로 새 발급일을 넣은 초본이 새 날짜로 자동
+    PASS였다(같은 쪽을 보이는 그대로만 읽으면 FAIL, verification-visual-20261129). LibreOffice로 다시 저장해 한글 글자 모양이
+    빠진 PDF처럼 의도 없이도 생긴다. 서류 진위 문제가 아니라 '판정에 쓴 글자 = 담당자가 보는 글자'라는 판독 일관성 문제다.
+
+    판독기가 받는 글자 하나는 다음 중 하나면 보이지 않는다(임계값 없음, 렌더링 결과로만 정한다):
+      - 투명도 0으로 그렸다,
+      - 쪽을 원래대로(주석 포함)·글자만 지우고(그림·선·주석 그대로) 72dpi로 두 번 그렸을 때 그 글자 상자 안 화소가 하나도
+        다르지 않다(흰 글자, 흰 상자·주석·그림으로 덮음, 바탕과 같은 색, 72dpi 화소보다 작은 글자, 칠하지 않는 글자).
+    이 시험은 '그 글자 자리에 어떤 글자 잉크도 보이지 않는다'를 본다. 그래서 숨긴 글자를 **보이는 다른 글자와 겹치게** 둔 PDF
+    (보이는 글자 밑에 깔기, 덮개 위에 다른 글자 다시 쓰기, 옆 줄과 겹치기, 얇은 틈으로만 보이게 하기)와 글자 모양과 유니코드
+    대응(ToUnicode·ActualText)을 바꾼 PDF는 잡지 못한다. 독립 검토가 색·덮개·같은 글자 짝 규칙을 더한 판들을 두 번 모두 이 부류로
+    뚫었고, 그 규칙들은 정상 서식(칸을 넘친 글자, 합자, 윤곽선 제목)을 확인필요로 바꿨다(spec text-layer-visibility '판의 변천').
+    이 부류는 PDF를 일부러 짜 맞춰야 생기는 위조로 글자층 편집과 같은 진위 한계다. 막으려면 렌더링 OCR로 결정 필드를 대조해야 한다.
+    렌더 모드 3(스캔 위 숨은 글자층)은 여기서 보지 않는다 — 그 갈래는 raster_content_pages(초본)와 기존 판독이 따로 다룬다.
+    쪽 수가 OCR 쪽 한도를 넘거나 쪽 그림·쪽에 든 그림이 화소 한도를 넘으면 그리지 않고 OcrWorkloadExceeded를 낸다
+    (호출자가 확인 못 함으로 처리). 글자를 다 지우지 못하면 ValueError(비교 근거 없음).
+    """
+    import pymupdf
+    from engine_v2.pipeline import limits
+
+    pages = []
+    with pymupdf.open(path) as document, pymupdf.open(path) as stripped:
+        if document.needs_pass:
+            return []
+        if document.page_count > limits.MAX_OCR_PAGES:
+            raise limits.OcrWorkloadExceeded("PAGES")
+        scale = pymupdf.Matrix(SHOWN_TEXT_CHECK_DPI / 72, SHOWN_TEXT_CHECK_DPI / 72)
+        for index, (page, bare) in enumerate(zip(document, stripped)):
+            chars = _reader_chars(page, pymupdf)
+            if not chars:
+                continue
+            if any(span["alpha"] == 0 for span, _, _ in chars):
+                pages.append(index)
+                continue
+            # 그리기 전에 화소 한도를 본다: 쪽 그림 자체(큰 용지·UserUnit)와 쪽에 든 그림.
+            area = page.rect * scale
+            limits.check_page_size(area.width, area.height)
+            limits.check_page_images(page)
+            # 글자 좌표는 회전 전 쪽 좌표다: 회전 전 쪽 전체를, 쪽 크기만큼 바깥까지 지운다(쪽 가장자리에 걸친 글자가 남으면
+            # 비교 근거가 없다 — media box 원점이 0이 아닌 쪽에서 왼쪽 끝 글자가 남았다). 보이지 않는 곳의 글자는 그림을 바꾸지 않는다.
+            whole = bare.rect * bare.derotation_matrix
+            bare.add_redact_annot(whole + (-whole.width, -whole.height, whole.width, whole.height))
+            bare.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                                  text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+            if _drawn_chars(bare, pymupdf):  # 글자를 다 지우지 못했으면 비교 근거가 없다
+                raise ValueError("TEXT_NOT_REMOVED")
+            shown = page.get_pixmap(matrix=scale, colorspace=pymupdf.csRGB, alpha=False)
+            blank = bare.get_pixmap(matrix=scale, colorspace=pymupdf.csRGB, alpha=False)
+            limits.release_page_cache()
+            if (shown.width, shown.height) != (blank.width, blank.height):
+                raise ValueError("RENDER_SIZE")
+            a, b, width, height = shown.samples_mv, blank.samples_mv, shown.width, shown.height
+            to_pixels = page.rotation_matrix * scale
+            for _, _, box in chars:
+                pixels = box * to_pixels
+                x0, y0 = max(0, int(pixels.x0)), max(0, int(pixels.y0))
+                x1, y1 = min(width, int(pixels.x1) + 1), min(height, int(pixels.y1) + 1)
+                row = (x1 - x0) * 3
+                if x1 <= x0 or y1 <= y0 or all(a[o:o + row] == b[o:o + row]
+                                               for o in ((y * width + x0) * 3 for y in range(y0, y1))):
+                    pages.append(index)
+                    break
+    return pages
+
+
 def exception_code(exc: BaseException) -> str:
     """예외 클래스 이름만 돌려준다. 예외 문장(서류 내용이 섞일 수 있음)은 읽지 않는다."""
     name = type(exc).__name__

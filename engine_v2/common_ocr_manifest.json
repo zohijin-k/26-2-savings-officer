@@ -1,6 +1,6 @@
 {
  "files": {
-  "demo/backend/ocr/__init__.py": "41cf9901ec2800aa9b394564dc03256c89ed810dc7df8ec7d9758f7e0b1de686",
+  "demo/backend/ocr/__init__.py": "3c1a7b79a459e2fad48f67f62070a9e3f05e2bc2a2f4182cc75ec6a66b438a78",
   "demo/backend/ocr/base.py": "3ac964c94af7747fd23f8c708a484b5d648e3ab486bab8592076b1c1124d91fb",
   "demo/backend/ocr/file_evidence.py": "c594554dd0aca45ce92b1cd19ebc5d983a4714ce04974022d5324d11a7a2c710",
   "demo/backend/ocr/fixture.py": "773ba7fb1846146f716338fe0da8c2de4d1f470d54fda621a470172164396c58",

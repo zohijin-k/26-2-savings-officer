@@ -117,11 +117,15 @@ def _cap_unshown_text(result: OcrResult, file_path: str) -> None:
     UNSHOWN_TEXT_CONFIDENCE_CAP 이하로 묶고 사유 ``TEXT_NOT_SHOWN:<쪽 수>``를 남긴다 — 담당자가 원본 화면과 판독값을 견준다.
     확인 자체를 끝내지 못하면(쪽·그림 한도, 오류) 같은 처리에 ``TEXT_SHOWN_UNCHECKED:<코드>``. 어느 쪽도 FAIL을 만들지 않는다.
     이미 자동 적합이 될 수 없는 결과(신뢰도 0.4 이하)와 PDF가 아닌 파일은 열지 않는다(비용).
+    경로에 파일이 없으면 보지 않는다: 비교할 글자층이 없다(이미 읽은 쪽을 넘겨 판정만 다시 하는 측정 도구·시험이 가짜 경로를 쓴다.
+    업로드 판독은 항상 저장된 파일을 읽는다).
     문서가 진짜인지(위변조)는 이 확인으로 알 수 없다: 보이는 글자 자체를 고친 PDF는 그대로 읽힌다.
     """
-    if result.confidence <= UNSHOWN_TEXT_CONFIDENCE_CAP or not str(file_path).lower().endswith(".pdf"):
-        return
     from pathlib import Path
+
+    if (result.confidence <= UNSHOWN_TEXT_CONFIDENCE_CAP or not str(file_path).lower().endswith(".pdf")
+            or not Path(file_path).is_file()):
+        return
 
     from engine_v2.pipeline.limits import OcrWorkloadExceeded
     from .localocr import TEXT_NOT_SHOWN, TEXT_SHOWN_UNCHECKED, unshown_text_pages

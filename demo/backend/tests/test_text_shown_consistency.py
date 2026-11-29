@@ -271,6 +271,16 @@ def test_check_error_goes_to_review(tmp_path, program, monkeypatch):
     assert "TEXT_SHOWN_UNCHECKED:RuntimeError" in ocr.fallback_reason
 
 
+def test_result_without_a_file_is_not_capped(monkeypatch):
+    """측정 도구·시험은 이미 읽은 쪽을 가짜 경로로 넘겨 판정만 다시 한다. 파일이 없으면 비교할 글자층도 없다."""
+    from demo.backend.ocr import OcrResult, _cap_unshown_text
+
+    monkeypatch.setattr(localocr, "unshown_text_pages", lambda path: pytest.fail("must not open a missing file"))
+    result = OcrResult(confidence=0.95, fallback_reason="")
+    _cap_unshown_text(result, "/__no_such_dir__/page.pdf")
+    assert result.confidence == 0.95 and result.fallback_reason == ""
+
+
 def test_low_confidence_results_are_not_reopened(tmp_path, monkeypatch):
     """이미 자동 적합이 될 수 없는 결과(신뢰도 0.4 이하)에는 확인을 돌리지 않는다(사유·비용 변화 없음)."""
     from demo.backend.ocr import OcrResult, _cap_unshown_text

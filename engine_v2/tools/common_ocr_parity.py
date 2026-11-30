@@ -60,11 +60,13 @@ MIXED = {
             'VIEWING_COPY_NOTE', 'VIEWING_COPY_FIELD', 'viewing_copy_note', 'mark_viewing_copy',
         ),
     },
-    #: Only the resident page-integrity check and the history reason legend are common in doc_check;
-    #: every other rule is business Document AI (``include`` lists the common blocks).
+    #: Only the resident page-integrity check, the history reason legend and the 11-30 D10 초본 auto-PASS hold are common
+    #: in doc_check; every other rule is business Document AI (``include`` lists the common blocks).
     'demo/backend/rules/doc_check.py': {
         'include': ('CODE_PAGE_IMAGE_SHARED', 'RESIDENT_HISTORY_REASON_LEGEND',
-                    '_repeats_from_shared_image', '_check_resident_pages'),
+                    '_repeats_from_shared_image', '_check_resident_pages',
+                    'RESIDENT_ABSTRACT_AUTO_PASS_HOLD', 'CODE_RESIDENT_ABSTRACT_MANUAL_REVIEW',
+                    'RESIDENT_ABSTRACT_HOLD_DETAIL', '_resident_abstract_hold'),
     },
 }
 

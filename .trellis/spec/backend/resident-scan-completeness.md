@@ -14,6 +14,9 @@
   발급일 등 확정 FAIL은 그대로 FAIL이다. 담당자 화면 문구는 사업별(`review_reasons.py`·doc_check)이다.
 - 바꾸지 않는 것: 글자층 PDF 판독(pdftext, 글자층 좌표 판독), 등본·재학증명서·그 밖의 서류 판정, 사업별 규칙,
   기존 검증(순번·쪽표기·발급일·성명·생년월일·문서 종류).
+- 11-30부터 글자층 초본을 포함한 모든 실제 판독 초본은 doc_check의 D10 보류로도 자동 PASS가 되지 않는다
+  ([resident-auto-pass-hold](./resident-auto-pass-hold.md), 사유 `RESIDENT_ABSTRACT_MANUAL_REVIEW`). 이 스캔 안전장치를 풀어도
+  그 보류가 남는다. 이 문서의 재허용 조건은 스캔 안전장치에 대한 것이다.
 - 적용 범위는 최종 서류 종류를 따른다(11-27): 추출기 머리 제목 판별이 초본을 못 찾아도 본문 분류로 초본이 된 결과
   (`_from_resident(..., final_type)`, LocalOcr·JBAI 호출자)에 같은 사유·안전장치가 붙는다. 전에는 이 경우 OCR 전입일·
   현주소시도가 안전장치 없이 나갔다(신뢰도 0.4 상한 때문에 PASS는 아니었음).

@@ -14,6 +14,9 @@ from engine_v2.tests.test_resident_abstract import header, row, table_head, wd
 from .run_p18_applicant_precheck_scenarios import IDENTITY, final_page_end
 from .test_resident_blank_pages import _read
 from .scan_guard import scan_guard_off  # noqa: F401 (fixture)
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 # Subject: other resident logic; the 11-26 scan guard is tested in test_resident_scan_guard.py.
 pytestmark = pytest.mark.usefixtures("scan_guard_off")
@@ -60,6 +63,7 @@ def test_recent_page_rows_without_readable_dates_are_reviewed(tmp_path):
     _uncertain(ocr, result, "EMPTY_PAGE,UNREAD_ROWS,END_UNCONFIRMED")
 
 
+@pytest.mark.usefixtures("resident_hold_off")
 def test_complete_ordinals_are_unchanged(tmp_path):
     ocr, result = _read(tmp_path, [_page("1/2", OLD), _page("2/2", RECENT)])
     assert result.status == "PASS" and "ADDRESS_HISTORY_INCOMPLETE" not in result.codes

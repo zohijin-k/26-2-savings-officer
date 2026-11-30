@@ -8,6 +8,9 @@ from ..ocr.pdftext import VIEWING_COPY_FIELD, read_page_text
 from .test_resident_blank_pages import _read, _two_pages
 import pytest
 from .scan_guard import scan_guard_off  # noqa: F401 (fixture)
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 # Subject: other resident logic; the 11-26 scan guard is tested in test_resident_scan_guard.py.
 pytestmark = pytest.mark.usefixtures("scan_guard_off")
@@ -17,6 +20,7 @@ def _with_bottom_mark(pages):
     return pages[:-1] + [pages[-1] + [wd(40.0, 96.0, "열람용", 1.0, 8)]]
 
 
+@pytest.mark.usefixtures("resident_hold_off")
 def test_viewing_copy_with_an_otherwise_normal_abstract_is_reviewed(tmp_path):
     ocr, result = _read(tmp_path, _with_bottom_mark(_two_pages()))
     assert ocr.fields[VIEWING_COPY_FIELD] == "있음"
@@ -25,6 +29,7 @@ def test_viewing_copy_with_an_otherwise_normal_abstract_is_reviewed(tmp_path):
     assert applicant_findings([f.as_dict() for f in result.findings]) == []
 
 
+@pytest.mark.usefixtures("resident_hold_off")
 def test_normal_abstract_without_the_mark_is_unchanged(tmp_path):
     ocr, result = _read(tmp_path, _two_pages())
     assert VIEWING_COPY_FIELD not in ocr.fields

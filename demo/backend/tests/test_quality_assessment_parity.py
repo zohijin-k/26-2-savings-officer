@@ -27,6 +27,9 @@ from demo.backend.tests.security_support import authenticate_officer, claim_synt
 from demo.backend.tools.verify_upload import _row
 from engine.models import Status
 from engine.stage1_document_check import IMAGE_QUALITY_REVIEW_MESSAGE, image_quality_status
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 
 ISSUED = date(2026, 4, 7)
@@ -272,6 +275,7 @@ def test_quality_finalization_retains_one_warning_and_independent_reading_eviden
 
 
 @pytest.mark.parametrize("variant", ["complete", "unreadable", "unknown", "content-failure"])
+@pytest.mark.usefixtures("resident_hold_off")
 def test_actual_upload_final_check_submission_and_officer_quality_agree(client, tmp_path, monkeypatch, variant):
     from demo.backend.tests.test_portal_uploads import assert_upload_status
     app = ready(make_application(premium=0))

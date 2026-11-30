@@ -23,7 +23,7 @@
   "engine_v2/pipeline/preprocess.py": "b86e7796773bd8f3c2bd015101da9a54d5eacf254df62aef9e2f3be3bbf27773",
   "engine_v2/pipeline/privacy.py": "cd0c3644de42759639d83922422f2c7c879d74696a34648c6370abd7dbfa8da8",
   "engine_v2/pipeline/resident_title.py": "48e606ee5a11f740bece7af908e4168a66d9b7fc0990e9a6c9730fedd51adcbe",
-  "engine_v2/tools/common_ocr_parity.py": "191606a9403e59c88dbb3084b6f525de6f321c7a7cbe0e5d749b34d3ead5639f",
+  "engine_v2/tools/common_ocr_parity.py": "465216e5994be3f238d1c9dcef7209dfeea95950b1031e4a8829320b8d8f8660",
   "engine_v2/tools/fetch_own_models.py": "9400665a8521325a97da4f63ea130b2167828455349b7854ec2747eb74c9e748"
  },
  "mixed": {
@@ -148,9 +148,13 @@
   "demo/backend/rules/doc_check.py": {
    "blocks": {
     "CODE_PAGE_IMAGE_SHARED": "ec006a0d94606515b0020ec0de3e58dd4aff3d54599e762ea546f54a9c2f106d",
+    "CODE_RESIDENT_ABSTRACT_MANUAL_REVIEW": "54e7a18c01cad8e61571158b2c73e97e9512b94131542f721e1f335f163116fc",
+    "RESIDENT_ABSTRACT_AUTO_PASS_HOLD": "1f666e4219c3746f77d7bde660ab8bcffe85128f3a1d0f1eae96b2419a87b9e1",
+    "RESIDENT_ABSTRACT_HOLD_DETAIL": "c20fffeef5754b61b1f3653babd7dfc71ba0ee1577c31fdb008d519c54408106",
     "RESIDENT_HISTORY_REASON_LEGEND": "e193d48bda2ffd9c8271eace72730f87d23d4703550068008fa62b26416aae63",
     "_check_resident_pages": "3628ab55e9379ba4767f2d53bd5cb649903f7ea6cf57f640fbefeba475851b4a",
-    "_repeats_from_shared_image": "4de8c54a10df555f01002a79b570cacb576919a7447d3bfe863497abd049e41b"
+    "_repeats_from_shared_image": "4de8c54a10df555f01002a79b570cacb576919a7447d3bfe863497abd049e41b",
+    "_resident_abstract_hold": "b771fa43604580bb9a3b60e15f7eac8b777e44f52405d9e08568dea4d34c833f"
    },
    "excluded": "all blocks not listed"
   }

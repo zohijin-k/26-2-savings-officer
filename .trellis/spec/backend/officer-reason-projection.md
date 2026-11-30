@@ -39,6 +39,10 @@ or an unknown-type upload was shown to officers as a low-OCR problem.
   "주소이력의 끝부분이 모두 제출됐는지 자동으로 확정할 수 없어 담당자 확인이 필요합니다." Never state "누락".
   OCR confidence and document completeness are separate categories; high OCR confidence never hides a
   completeness review.
+- 11-30 `RESIDENT_ABSTRACT_MANUAL_REVIEW` (D10 초본 자동 PASS 보류, [resident-auto-pass-hold](./resident-auto-pass-hold.md)):
+  category 담당자 수동 검토 대상, title "주민등록초본 원본 대조 필요(자동 적합 보류)", explanation `RESIDENT_HOLD_EXPLANATION`,
+  details `RESIDENT_HOLD_DETAILS` (신청인 성명·생년월일, 발급일, 쪽표기와 모든 쪽, 마지막 주소이력·전입일). The stored
+  applicant-safe message stays as `stored_message`; the officer-only basis stays in `detail`.
 - Document views keep `findings` exactly as before (savings: `readable_reason` titles; youth: stored values)
   and add `finding_views` with `category`/`category_label`/`title`/`explanation`/`details`. String-only
   legacy findings appear in `finding_views` as `{message}`.

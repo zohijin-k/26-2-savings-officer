@@ -14,6 +14,7 @@ import pytest
 
 from demo.backend import models
 from demo.backend.api import common
+from demo.backend.api.review import _run_review
 from demo.backend.ocr import read_document
 from demo.backend.ocr.base import OcrResult
 from demo.backend.review_reasons import annotate_findings, describe
@@ -180,3 +181,23 @@ def test_officer_sees_the_actual_reason():
     annotated = annotate_findings([{"code": HOLD, "message": "주민등록초본은 담당자가 원본을 직접 확인합니다.",
                                     "severity": "NEEDS_REVIEW", "detail": "근거"}], {})
     assert annotated[0]["detail"] == "근거" and annotated[0]["stored_message"].startswith("주민등록초본은")
+
+
+def test_held_abstract_reaches_the_application_review(client, tmp_path, monkeypatch):
+    # 신청 단위 판정: 보류된 초본은 엔진에 신뢰도 0.4(engine_adapter의 확인필요 상한)로 넘어가 1단계 확인 사유가 된다.
+    # 같은 업로드를 보류 없이 돌리면 그 사유가 없다 — 보류가 신청 단위 자동 적합까지 막는다는 것을 본다.
+    def review(name):
+        aid = new_app(client, name=sample.NAME, birth=sample.BIRTH)
+        upload(client, aid, text_pdf(tmp_path / name, TEXT_ABSTRACT), "resident_abstract")
+        with models.get_session() as session:
+            app = session.get(models.Application, aid)
+        payload = _run_review(app).review_payload_json
+        document = next(d for d in payload["documents"] if d["slot_key"] == "resident_abstract")
+        reasons = [r for r in payload["reasons"] if r["stage"] == "stage1_document" and r.get("doc_type") == "주민등록초본"]
+        return document["ocr_confidence"], reasons
+
+    confidence, reasons = review("FAKE-held.pdf")
+    assert confidence <= 0.4 and [r["code"] for r in reasons] == ["LOW_OCR_CONFIDENCE"]
+    monkeypatch.setattr(doc_check, "RESIDENT_ABSTRACT_AUTO_PASS_HOLD", False)
+    confidence, reasons = review("FAKE-lifted.pdf")
+    assert confidence > 0.85 and reasons == []

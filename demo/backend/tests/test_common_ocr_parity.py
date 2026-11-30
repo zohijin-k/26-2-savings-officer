@@ -42,7 +42,10 @@ def test_business_document_ai_blocks_are_excluded_not_hashed():
     assert "_business_resident_marks" in localocr["excluded"] and "_business_resident_marks" not in localocr["blocks"]
     doc_check = manifest["mixed"]["demo/backend/rules/doc_check.py"]["blocks"]
     assert set(doc_check) == {"CODE_PAGE_IMAGE_SHARED", "RESIDENT_HISTORY_REASON_LEGEND",
-                              "_repeats_from_shared_image", "_check_resident_pages"}
+                              "_repeats_from_shared_image", "_check_resident_pages",
+                              # 11-30 D10 초본 자동 PASS 보류: 두 사업에 같은 안전장치라 공통 블록으로 지킨다.
+                              "RESIDENT_ABSTRACT_AUTO_PASS_HOLD", "CODE_RESIDENT_ABSTRACT_MANUAL_REVIEW",
+                              "RESIDENT_ABSTRACT_HOLD_DETAIL", "_resident_abstract_hold"}
 
 
 def test_a_changed_common_block_is_reported():

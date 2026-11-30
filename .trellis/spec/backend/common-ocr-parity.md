@@ -13,7 +13,9 @@
 - 섞인 파일의 공통 블록: `localocr.py`(엔진 선택, 모델 미리 불러오기 `preload_own`, 300dpi 대체 판독 `render_pages`·
   `LocalOcr._render_retry`, 초본 변환 `_from_resident`와 완결성 신호, 공유 그림 쪽 묶음 `_shared_image_groups`, 스캔 초본
   안전장치 `SCAN_ABSTRACT_REVIEW_GUARD`), `pdftext.py`(종류 판별 `classify_with_evidence` 등), `doc_check.py`의 초본 쪽
-  완전성 검사 `_check_resident_pages`·`_repeats_from_shared_image`·`CODE_PAGE_IMAGE_SHARED`·`RESIDENT_HISTORY_REASON_LEGEND`.
+  완전성 검사 `_check_resident_pages`·`_repeats_from_shared_image`·`CODE_PAGE_IMAGE_SHARED`·`RESIDENT_HISTORY_REASON_LEGEND`,
+  11-30 초본 자동 PASS 보류 `RESIDENT_ABSTRACT_AUTO_PASS_HOLD`·`CODE_RESIDENT_ABSTRACT_MANUAL_REVIEW`·`RESIDENT_ABSTRACT_HOLD_DETAIL`·
+  `_resident_abstract_hold`([resident-auto-pass-hold](./resident-auto-pass-hold.md)).
 - 모델: det `ch_PP-OCRv5_det_mobile`, rec `korean_PP-OCRv5_rec_mobile`, 사전 `ppocrv5_korean_dict` (해시는 manifest).
 
 ## 사업별 (달라도 됨, manifest에 '제외'로만 기록)

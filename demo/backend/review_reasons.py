@@ -69,6 +69,7 @@ _CODE_CATEGORY: dict[str, str] = {
     ), "ocr"),
     **dict.fromkeys((
         "RECEIPT_MANUAL_REVIEW", "MANUAL_DOCUMENT_REVIEW", "ACCOUNT_COPY_REVIEW", "VIEW_ONLY_DOCUMENT",
+        "RESIDENT_ABSTRACT_MANUAL_REVIEW",
         "NHIS_SUBSCRIBER_IDENTITY_REVIEW", "NHIS_DEPENDENT_INSURED_PERSON", "HEALTH_INSURANCE_HOUSEHOLD_RECHECK",
     ), "manual"),
 }
@@ -88,7 +89,18 @@ TITLES: dict[str, str] = {
     "RECEIPT_MANUAL_REVIEW": "결제영수증 담당자 원본 확인 대상",
     "MANUAL_DOCUMENT_REVIEW": "담당자 원본 확인 대상",
     "ACCOUNT_COPY_REVIEW": "통장 사본 담당자 확인 대상",
+    "RESIDENT_ABSTRACT_MANUAL_REVIEW": "주민등록초본 원본 대조 필요(자동 적합 보류)",
 }
+#: 11-30 D10 임시 안전장치(doc_check._resident_abstract_hold): 초본은 판독 경로와 관계없이 자동 적합으로 확정하지 않는다.
+#: 담당자 화면은 finding.detail을 그리지 않으므로 같은 근거를 설명·세부 항목으로 투영한다. 신청자 응답에는 실리지 않는다.
+RESIDENT_HOLD_EXPLANATION = ("초본은 자동 적합으로 확정하지 않습니다. PDF 글자층·판독값이 화면에 보이는 원본과 같은지 자동으로 "
+                             "확인할 검증된 방법이 없어(임시 안전장치), 판독값을 원본 화면과 대조해야 합니다.")
+RESIDENT_HOLD_DETAILS = (
+    "신청인 성명·생년월일이 신청자 본인과 같은지",
+    "발급일이 판독값과 같은지",
+    "쪽표기와 모든 쪽이 제출됐는지",
+    "마지막 주소이력과 전입일이 판독값과 같은지",
+)
 
 #: 주소이력불확실사유(두배적금·youth `ocr/localocr.py`) → 담당자 문구. 단정하지 않는다("누락"이라 쓰지 않음).
 ADDRESS_UNCERTAIN_LABELS: dict[str, str] = {
@@ -124,6 +136,9 @@ def describe(code: str, extracted: Mapping[str, Any] | None = None) -> dict[str,
     out: dict[str, Any] = {"category": category, "category_label": CATEGORIES[category][0]}
     if code in TITLES:
         out["title"] = TITLES[code]
+    if code == "RESIDENT_ABSTRACT_MANUAL_REVIEW":
+        out["explanation"] = RESIDENT_HOLD_EXPLANATION
+        out["details"] = list(RESIDENT_HOLD_DETAILS)
     if code == "ADDRESS_HISTORY_INCOMPLETE":
         sub = address_uncertain_codes(extracted)
         out["details"] = [ADDRESS_UNCERTAIN_LABELS.get(item, "그 밖의 사유") for item in dict.fromkeys(sub)]

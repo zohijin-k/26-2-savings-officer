@@ -10,6 +10,9 @@ from demo.backend.tests.run_p8_localocr_scenarios import abstract_slot
 from demo.backend.tests.run_p18_applicant_precheck_scenarios import IDENTITY
 from demo.backend.tests.test_resident_blank_pages import _read
 from .scan_guard import scan_guard_off  # noqa: F401 (fixture)
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 # Subject: other resident logic; the 11-26 scan guard is tested in test_resident_scan_guard.py.
 pytestmark = pytest.mark.usefixtures("scan_guard_off")
@@ -20,6 +23,7 @@ def words(mode):
 
 
 @pytest.mark.parametrize("mode", ["normal", "split"])
+@pytest.mark.usefixtures("resident_hold_off")
 def test_complete_eight_plus_two_keeps_pass(tmp_path, mode):
     ocr, result = _read(tmp_path, words(mode))
     assert result.status == "PASS"
@@ -41,6 +45,7 @@ def test_unread_continuation_prevents_pass_without_guessing(tmp_path, mode):
     assert ocr.confidence >= .85
 
 
+@pytest.mark.usefixtures("resident_hold_off")
 def test_unrelated_attachment_adds_no_history_review(tmp_path):
     ocr, result = _read(tmp_path, words("attachment"))
     assert result.status == "PASS"
@@ -87,6 +92,7 @@ def test_new_uncertainty_preserves_independent_confirmed_fail(tmp_path, mode, de
     assert any(f.code == expected and f.severity == "FAIL" for f in result.findings)
 
 
+@pytest.mark.usefixtures("resident_hold_off")
 def test_one_page_and_single_entry_policy_are_preserved(tmp_path):
     data = words("normal")[:1]
     next(word for word in data[0] if word.text == "1/2").text = "1/1"
@@ -133,6 +139,7 @@ def test_new_history_signal_does_not_disable_existing_page_confidence_exception(
 
 @pytest.mark.parametrize("marker", ["병역", "이하 여백"])
 @pytest.mark.parametrize("has_header", [False, True])
+@pytest.mark.usefixtures("resident_hold_off")
 def test_non_history_section_after_end_adds_no_review(tmp_path, marker, has_header):
     from engine_v2.tests.test_resident_abstract import header, row, wd
 

@@ -28,6 +28,9 @@ from demo.backend.rules.required_docs import ApplicantDocInput, WorkCategory, bu
 from demo.backend.upload_assessment import assess_upload
 from engine_v2.tests import p2_resident_samples as sample
 from engine_v2.tests import test_resident_abstract as T
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 NEW, OLD = "2026년 03월 03일", "2025년 12월 01일"  # NEW는 두 사업 최소 발급일 이후, OLD는 두 사업 모두 이전
 NEW_LABEL, OLD_LABEL = f"발급일자 : {NEW}", f"발급일자 : {OLD}"
@@ -270,6 +273,7 @@ def test_hidden_new_date_does_not_pass(tmp_path, program, case):
 
 @pytest.mark.parametrize("program", PROGRAM_CODES)
 @pytest.mark.parametrize("case", sorted(NORMAL))
+@pytest.mark.usefixtures("resident_hold_off")
 def test_normal_text_abstract_still_passes(tmp_path, program, case):
     ocr, check = _verdict(NORMAL[case](tmp_path / f"{case}.pdf"), program)
     assert check.status == "PASS", (case, [f.code for f in check.findings], ocr.fallback_reason)

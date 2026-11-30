@@ -11,6 +11,9 @@ from engine_v2.tests.test_resident_abstract import row, table_head, wd
 from .run_p18_applicant_precheck_scenarios import resident_words
 from .test_resident_blank_pages import _header_only, _read, _two_pages
 from .scan_guard import scan_guard_off  # noqa: F401 (fixture)
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 # Subject: other resident logic; the 11-26 scan guard is tested in test_resident_scan_guard.py.
 pytestmark = pytest.mark.usefixtures("scan_guard_off")
@@ -26,6 +29,7 @@ def _frame():
 
 
 @pytest.mark.parametrize("extra", ["noise", "frame", "page_number", "table_head", "table_head_noise"])
+@pytest.mark.usefixtures("resident_hold_off")
 def test_scanned_blank_third_page_is_not_a_duplicate(tmp_path, extra):
     page = _header_only("2/2") + {
         "noise": _noise(), "frame": _frame(), "page_number": [wd(48.0, 76.0, "- 3 -", .9, 4)],

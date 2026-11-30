@@ -13,6 +13,9 @@ from ..rules.doc_check import check_document
 from .run_p8_localocr_scenarios import abstract_slot, make_image_pdf
 from .run_p18_applicant_precheck_scenarios import IDENTITY, resident_words
 from .scan_guard import scan_guard_off  # noqa: F401 (fixture)
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 # Subject: other resident logic; the 11-26 scan guard is tested in test_resident_scan_guard.py.
 pytestmark = pytest.mark.usefixtures("scan_guard_off")
@@ -45,6 +48,7 @@ def _two_pages():
     return [resident_words("1/2"), resident_words("2/2", index=1)]
 
 
+@pytest.mark.usefixtures("resident_hold_off")
 def test_repeated_header_page_after_two_page_abstract_is_not_a_duplicate(tmp_path):
     ocr, result = _read(tmp_path, _two_pages() + [_header_only("2/2")])
     assert result.status == "PASS" and "PAGES_DUPLICATED" not in result.codes

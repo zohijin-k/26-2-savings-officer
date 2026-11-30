@@ -27,6 +27,9 @@ from engine_v2.pipeline import limits, preprocess as v2preprocess
 from engine_v2.pipeline import ocr as v2ocr
 from engine_v2.tests import p2_resident_samples as sample
 from engine_v2.tests import test_resident_abstract as T
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 RECT = pymupdf.Rect(0, 0, 595, 842)
 LABEL = "발급일자 : 2026년 03월 03일"  # PdfText reads only labeled issue dates: the label makes PASS reachable
@@ -204,6 +207,7 @@ def test_mixed_abstract_over_the_page_limit_is_not_read_and_never_passes(tmp_pat
 
 
 @pytest.mark.parametrize("program", PROGRAM_CODES)
+@pytest.mark.usefixtures("resident_hold_off")
 def test_the_same_text_pages_pass_without_raster_pages(tmp_path, ocr_calls, program):
     """Control for the test above: the limit is what sends it to review, not the sample."""
     path = _pdf(tmp_path / "FAKE-text.pdf", ("text", "text", "text"))

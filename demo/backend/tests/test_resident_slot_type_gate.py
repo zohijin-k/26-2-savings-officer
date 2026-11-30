@@ -24,6 +24,9 @@ from demo.backend.tests.test_portal_uploads import client, new_app  # noqa: F401
 from demo.fixtures.make_samples import make as make_sample
 from engine_v2.tests import p2_resident_samples as resident_sample
 from engine_v2.tests.p2_form_samples import cell, page
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 SLOT = "resident_abstract"
 ISSUE = "2026-03-03"
@@ -230,6 +233,7 @@ def test_mixed_enrollment_and_resident_pages(client, tmp_path, monkeypatch, orde
     assert body["status"] == "UPLOADED"
 
 
+@pytest.mark.usefixtures("resident_hold_off")
 def test_replacing_a_passed_abstract_drops_the_previous_pass(client, tmp_path, monkeypatch):
     # 11-26: OCR로 읽은 초본은 임시 안전장치(SCAN_ABSTRACT_REVIEW_GUARD)로 자동 PASS가 나지 않으므로,
     # 앞서 PASS된 초본은 글자층 초본으로 만든다. 이 시험의 대상(교체가 이전 PASS를 지우는지)은 그대로다.

@@ -23,6 +23,9 @@ from demo.backend.upload_assessment import assess_upload
 from engine_v2.pipeline import ocr as v2ocr
 from engine_v2.tests import p2_resident_samples as sample
 from engine_v2.tests import test_resident_abstract as T
+# 11-30: '정상 서류는 다른 사유가 붙지 않는다(PASS)'를 보는 시험은 초본 자동 PASS 보류(D10, doc_check.RESIDENT_ABSTRACT_AUTO_PASS_HOLD)를
+# 끄고 본다(resident_hold_off). 보류 자체는 test_resident_auto_pass_hold.py(CI 필수)가 본다.
+from .resident_hold import resident_hold_off  # noqa: E402,F401 (fixture)
 
 RECT = pymupdf.Rect(0, 0, 595, 842)
 LABEL = "발급일자 : 2026년 03월 03일"  # PdfText reads only labeled issue dates: the label makes PASS reachable
@@ -147,6 +150,7 @@ def test_text_abstract_with_a_missing_page_is_not_passed(tmp_path, ocr_words, dr
 
 
 @pytest.mark.parametrize("program", PROGRAM_CODES)
+@pytest.mark.usefixtures("resident_hold_off")
 def test_complete_text_abstract_still_passes_without_ocr(tmp_path, ocr_words, program):
     calls = ocr_words([])
     path = _pdf(tmp_path / "FAKE-text.pdf", ("text", "text", "text"), _pages())
@@ -203,6 +207,7 @@ def test_guard_follows_the_final_type_when_the_extractor_title_check_misses():
 
 
 @pytest.mark.parametrize("program", PROGRAM_CODES)
+@pytest.mark.usefixtures("resident_hold_off")
 def test_text_abstract_without_any_page_marker_keeps_the_tier2_result(tmp_path, ocr_words, program):
     """No marker read at all (the extractor reports [None]): no completeness evidence either way, Tier2 as before."""
     from demo.backend.tests.test_resident_slot_type_gate import TEXT_ABSTRACT, text_pdf

@@ -62,3 +62,9 @@ Run `npm test`, `npm run lint`, `npm run build` in `demo/frontend`, plus `pytest
 
 ## 7. Wrong vs Correct
 Wrong: select the first `__unassigned__` document by slot, or change FAIL into NEEDS_REVIEW in storage. Correct: keep the document ID and source status; derive only the view queue. Wrong: put the role in the URL or let it change the review route. Correct: role stays in session state and is passed to API calls. Wrong: remove all `forms`/font assets with applicant UI. Correct: preserve officer ScoreSheet's shared FormSheet shell and backend font assets. Wrong: redirect to a separate login URL and lose the review address, or fall back to mock data when the session check fails. Correct: render the login card in place and keep the URL; mock data appears only with `?mock=1`.
+
+## Initial lookup errors
+
+An initial GET failure has no write result or memo draft to report. `reviewLoadError` supplies read-specific 401/403/404/network messages;
+`ReviewDraft.check` uses it only before a baseline exists. Save/readback conflicts still preserve drafts and require explicit reconciliation.
+Regression: `tests/officer-review-save.test.ts` initial 404/network/retry case and `handoff/verification/review_workflow.e2e.mjs` at the monorepo root.

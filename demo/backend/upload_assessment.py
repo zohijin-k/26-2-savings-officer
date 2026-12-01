@@ -16,6 +16,8 @@ from .models import Document
 from .ocr.base import BBox, OcrResult
 from .rules.doc_check import CheckFinding, CheckResult, check_document, finalize_image_quality
 from .rules.doc_types import DocType
+from .rules.ocr_trust import unverified_ocr
+
 from .rules.identity import Identity
 from .rules.required_docs import DocRequirement, find_slot
 
@@ -171,10 +173,20 @@ def assess_nhis_identity(
     all_rows: Sequence[Document],
 ) -> list[tuple[Document, CheckResult]]:
     """Rehydrate and reassess paired NHIS uploads without persisting results."""
+    from engine_v2.pipeline.text_layer_trust import source_reason
+    def reading_reason(d):
+        raw = d.ocr_json or {}
+        return source_reason(d.doc_type, raw.get("tier"), raw.get("engine"),
+                             raw.get("fallback_reason"), d.file_format)
+
     nhis_types = {str(DocType.NHIS_PAYMENT), str(DocType.NHIS_QUALIFICATION)}
     rows = [d for d in all_rows if d.doc_type in nhis_types]
     assessments: list[tuple[Document, CheckResult]] = []
-    related = [(d.doc_type or "", (d.ocr_json or {}).get("fields") or {}) for d in rows]
+    # Paired subscriber identity must not be established by an unverified
+    # extraction from another document. Keep each stored raw result untouched.
+    related = [(d.doc_type or "", (d.ocr_json or {}).get("fields") or {}) for d in rows
+               if not unverified_ocr((d.ocr_json or {}).get("confidence"),
+                                     reading_reason(d))]
     for row in rows:
         req = find_slot(checklist, row.slot_key)
         if req is None:
@@ -207,6 +219,8 @@ def assess_nhis_identity(
             is_screen_capture=bool(raw.get("is_screen_capture")),
             page_count=int(raw.get("page_count") or 1),
             tier=str(raw.get("tier") or "none"),
+            engine=str(raw.get("engine") or ""),
+            fallback_reason=reading_reason(row),
             classification_evidence=str(raw.get("classification_evidence") or ""),
             classification_confidence=float(raw.get("classification_confidence") or 0.0),
         )

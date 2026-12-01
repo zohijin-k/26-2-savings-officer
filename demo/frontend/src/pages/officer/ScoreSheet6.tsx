@@ -1,9 +1,8 @@
 /**
  * 서식6 심사표 — 담당자 화면 (R8.7).
  *
- * 담당자가 쓰던 **종이 심사표와 시각적으로 같게** 그린다. 배점표 전체를 원본
- * 순서대로 펼쳐 놓고, 자동 계산된 구간에만 배경색을 얹고 그 아래에 근거 문장을
- * 붙인다. 학습 비용이 0이 되고, "자동 채점을 믿어도 되나"라는 저항도 줄어든다.
+ * 사업 배점표 순서대로 자동 계산 구간과 저장된 근거를 표시한다.
+ * 값은 원본과 대조할 검토 보조 자료이며 사람의 이해도·학습 시간은 측정하지 않았다.
  *
  * 항목을 클릭하면 좌측 원본이 그 근거 위치로 스크롤된다 (R4.3).
  *
@@ -76,15 +75,22 @@ interface Props {
 
 export default function ScoreSheet6({ sheet, activeKey, onSelect }: Props) {
   const scored = new Map(sheet.items.map((i) => [i.key, i]))
+  const unverifiedHistory = Boolean(sheet.income_unverified) || sheet.items.some((item) => item.unverified_ocr_source)
 
   return (
     <div className="sheet6">
+      {unverifiedHistory && (
+        <p className="ocr-field-caution" role="note" data-historical-score-caution>
+          미확인 자료를 근거로 저장된 심사 기록입니다. 아래 점수와 구간은 확정 사실이 아니며 원본 대조가 필요합니다.
+        </p>
+      )}
       <FormSheet
         formNo="서식6"
         title="「전북청년 함께 두배적금」 심사표"
         notices={[
           '○ 거주기간·근로기간은 공고일(‘26. 3. 3.) 기준으로 역산정합니다.',
-          '○ 음영 처리된 구간이 제출 서류에서 자동 판정된 결과이며, 아래 줄에 산출 근거를 함께 표기합니다.',
+          unverifiedHistory ? '○ 미확인 자료가 포함된 저장 이력입니다. 원본 대조 전 현재 확정 판정으로 사용하지 않습니다.'
+            : '○ 음영 처리된 구간이 제출 서류에서 자동 판정된 결과이며, 아래 줄에 산출 근거를 함께 표기합니다.',
         ]}
       >
         <FormTable cols={COLS}>
@@ -110,7 +116,7 @@ export default function ScoreSheet6({ sheet, activeKey, onSelect }: Props) {
           })}
 
           <tr className="sheet6__total">
-            <LabelCell span={2}>합 계</LabelCell>
+            <LabelCell span={2}>{unverifiedHistory ? '합 계 (저장 이력)' : '합 계'}</LabelCell>
             <Cell center>{sheet.max_total}점 만점</Cell>
             <Cell center>
               <strong>{sheet.total}</strong> 점
@@ -155,7 +161,7 @@ function SheetItem({
   return (
     <>
       {row.bands.map((band, index) => {
-        const selected = item?.band === band[0]
+        const selected = !item?.unverified_ocr_source && item?.band === band[0]
         return (
           <tr
             key={band[0]}

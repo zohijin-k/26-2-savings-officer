@@ -1,14 +1,11 @@
-"""Tier2 — PDF 텍스트 레이어 판독 (PyMuPDF).
+"""Fallback PDF text-layer reader (PyMuPDF).
 
-정부24·건강보험공단이 발급하는 PDF는 스캔 이미지가 아니라 **텍스트 PDF**다.
-그래서 상용 OCR API 없이도 문서종류·발급일·가구원수·건보료·전입일을 실제로 읽어낼
-수 있고, 좌표(bbox)까지 같이 뽑을 수 있다. 이 계층이 "데모가 진짜로 서류를 읽는다"를
-증명하는 자리다.
-
-암호 여부(`needs_pass`)도 여기서 즉시 잡힌다 — 공고문이 직접 지목한 미비 사유다.
-
-이미지(jpg/png)는 텍스트 레이어가 없으므로 여기서는 화면 캡처 휴리스틱과 화질 추정만 한 신뢰도 0 결과를 돌려준다(→ 담당자 확인).
-이미지 판독은 앞 계층(LocalOcr, Tier1.5)이 맡고, 이 결과가 나오면 체인이 끝나 Tier3에는 가지 않는다.
+Reads supported labels and their observed coordinates without OCR. It does not
+prove that a text layer matches visible glyphs or that a document is authentic.
+The chain applies visibility checks; all real resident-abstract reads retain the
+D10 no-auto-PASS hold. Generic qualification forms have no name/birth reader;
+notification subscriber cells use LocalOcr's dedicated coordinate extractor.
+Encrypted/unreadable files retain the existing conservative result.
 
 공통 OCR 혼합 파일: read_page_text·VIEWING_COPY_*·viewing_copy_note·mark_viewing_copy(두배적금 '열람용' 정책) 밖의
 최상위 블록은 두 저장소에서 같아야 한다(common_ocr_parity.MIXED).
@@ -203,12 +200,16 @@ def extract_payment_amount(text: str) -> str | None:
     return m.group(1).replace(",", "") if m else None
 
 
-def has_address_history(text: str) -> bool:
-    """초본에 과거 주소이력이 들어 있는가. 공고문이 지목한 미비 사유 ②."""
-    flat = _squeeze(text)
-    if "주소변동내역" in flat and ("없음" in flat or "미포함" in flat):
+def has_address_history(text: str) -> bool | None:
+    """Return a history hint, explicit local absence, or unobserved evidence.
+
+    False requires the address-history label's own negative value. Missing hints
+    are None, never proof of omission. True is only the existing positive hint;
+    it does not prove completeness or authorize automatic approval (D10).
+    """
+    if re.search(r"주소\s*변동\s*내역\s*[:：]?\s*(?:없\s*음|미\s*포\s*함)(?![가-힣])", text):
         return False
-    return sum(1 for h in _ADDRESS_HISTORY_HINTS if h in flat) >= 1
+    return True if any(h in _squeeze(text) for h in _ADDRESS_HISTORY_HINTS) else None
 
 
 def _locate(page, needle: str, page_index: int) -> BBox | None:
@@ -280,7 +281,11 @@ def read_page_text(text: str, page, page_index: int) -> OcrResult:
             bboxes["건강보험료"] = box
 
     if doc_type is DocType.RESIDENT_ABSTRACT:
-        fields["주소변동내역"] = "포함" if has_address_history(text) else "미포함"
+        history = has_address_history(text)
+        fields["주소변동내역"] = {True: "포함", False: "미포함", None: "불확실"}[history]
+        if history is None:
+            fields["주소이력상태"] = "불확실"
+            fields["주소이력불확실사유"] = "HISTORY_NOT_OBSERVED"
         applicant = extract_applicant(text)
         if applicant:
             name, birth = applicant

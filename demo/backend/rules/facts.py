@@ -19,6 +19,7 @@ from engine_v2.extractors.nhis_common import is_header_only_value
 
 from .doc_types import DocType
 from .household import parse_household_members
+from .ocr_trust import unverified_document
 from .scoring import FactSource, ScoringFacts
 
 #: 업로드 서류 한 건을 채점 입력으로 넘길 때의 최소 형태.
@@ -92,7 +93,7 @@ def _payment_amounts_trusted(doc: DocFact | None) -> bool:
     fields = (doc or {}).get("fields") or {}
     if not doc or doc.get("doc_type") != str(DocType.NHIS_PAYMENT):
         return True
-    if has_failed_payment_validation(fields):
+    if unverified_document(doc) or has_failed_payment_validation(fields):
         return False
     if fields.get("월별고지금액상태") == "불확실":
         return False  # 11-19: the 고지금액 column may be 장기요양 or a 0원 pick; no income decision.
@@ -110,6 +111,8 @@ def _payment_amounts_trusted(doc: DocFact | None) -> bool:
 
 def _field(doc: DocFact | None, key: str) -> str | None:
     if not doc:
+        return None
+    if key in {"전입일", "취업일"} and unverified_document(doc):
         return None
     if key in PAYMENT_AMOUNT_FIELDS and not _payment_amounts_trusted(doc):
         return None
@@ -134,7 +137,7 @@ def _source(doc: DocFact | None, doc_type: DocType, bbox_key: str, origin: str) 
 
 
 def _insurance_doc_trusted(doc: DocFact | None, *, complete: bool) -> bool:
-    if not doc or doc.get("status") not in {None, "PASS"}:
+    if not doc or unverified_document(doc) or doc.get("status") not in {None, "PASS"}:
         return False
     fields = doc.get("fields") or {}
     if fields.get("판독검증실패"):
@@ -317,6 +320,10 @@ def build_facts(form1: dict[str, Any], documents: list[DocFact], payment_months:
     else:
         transfer_in = parse_ymd(form1.get("transferIn"))
         residence_source = FactSource(origin="신청서 입력값(최종 전입일)")
+        if abstract and unverified_document(abstract):
+            residence_source = FactSource(origin=(
+                "신청서 입력값(최종 전입일) · 미확인 보조 판독값을 쓰지 않은 참고 계산; 담당자 원본 확인 필요"
+            ))
         if _field(abstract, "전입일") == "불확실":
             residence_source = FactSource(origin=(
                 "신청서 입력값(최종 전입일) · 초본 주소 이력 일부 미판독 의심으로 판독 전입일을 쓰지 않음; "
@@ -354,6 +361,12 @@ def build_facts(form1: dict[str, Any], documents: list[DocFact], payment_months:
             origin="근로확인서류 취업일 판독",
         )
 
+    if work_proof and unverified_document(work_proof):
+        work_source = FactSource(origin=(
+            "신청서 입력값(현 직장 취업일) · 미확인 서류와 대조 전, 담당자 원본 확인 필요"
+            if employed_at is not None else "근로확인서류 미확인 보조값을 쓰지 않음; 담당자 원본 확인 필요"
+        ))
+
     # --- 4. 연령: 신청서 생년월일. 대조 근거는 주민등록초본이다 ---
     try:
         birth = parse_ymd(form1.get("birth"))
@@ -365,6 +378,9 @@ def build_facts(form1: dict[str, Any], documents: list[DocFact], payment_months:
         bbox=_bbox(abstract, "생년월일"),
         origin="신청서 입력값(생년월일) · 주민등록초본과 대조",
     )
+
+    if abstract and unverified_document(abstract):
+        age_source = FactSource(origin="신청서 입력값(생년월일) · 미확인 초본과 대조 전, 담당자 원본 확인 필요")
 
     return ScoringFacts(
         household_size=household,

@@ -9,6 +9,8 @@ import { selectOfficerDocument } from './list-model.ts'
 import { useReviewDraft } from './useReviewDraft.ts'
 import { reviewSaveError } from './review-save.ts'
 import ReviewSaveStatus from './ReviewSaveStatus.tsx'
+import { ocrFieldCaution, sourceReviewStatus } from './ocr-field-caution.ts'
+import './ocr-field-caution.css'
 import { tiebreakParts } from './tiebreak.ts'
 import { primaryReason, reasonView, type ReasonLike } from './reason-view.ts'
 
@@ -91,6 +93,7 @@ export default function ReviewDetail({ role, applicationId, documentId, slotKey,
     leftRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     selectOriginal(doc.document_id, doc.slot_key)
   }
+  const fieldCaution = activeDoc ? ocrFieldCaution(activeDoc.ocr_fallback_reason, activeDoc.ocr_confidence) : null
   const tiebreak = detail ? tiebreakParts(detail.score_sheet) : null
   // 담당자가 먼저 볼 사유와 그 서류. 사유 순서·우선순위는 백엔드(review_reasons)가 정한다.
   const primary = detail ? primaryReason(detail.ai.reasons) : null
@@ -117,12 +120,13 @@ export default function ReviewDetail({ role, applicationId, documentId, slotKey,
     {error ? <p className="officer__error" role="alert">{error} <button type="button" className="btn" onClick={() => void editor.check()}>다시 시도</button></p> : !detail ? <p role="status">서류를 불러오는 중입니다.</p> : <>
       <nav className="review__tabs" aria-label="신청 서류 (← → 키로 이동)" onKeyDown={moveTab}>
         {detail.documents.map((doc) => {
-          const status = doc.status ? TAB_STATUS[doc.status] : null
+          const displayStatus = sourceReviewStatus(doc.status, doc.ocr_fallback_reason, doc.ocr_confidence)
+          const status = displayStatus ? TAB_STATUS[displayStatus] : null
           const on = activeDoc?.document_id === doc.document_id
           return <button key={doc.document_id} type="button" aria-current={on ? 'true' : undefined}
-            className={`review__tab review__tab--${doc.status?.toLowerCase() ?? 'none'}${on ? ' review__tab--on' : ''}`}
+            className={`review__tab review__tab--${displayStatus?.toLowerCase() ?? 'none'}${on ? ' review__tab--on' : ''}`}
             onClick={() => selectOriginal(doc.document_id, doc.slot_key)}>
-            <span className={`review__tab-status review__tab-status--${doc.status?.toLowerCase() ?? 'none'}`} aria-hidden="true">{status?.icon ?? '–'}</span>
+            <span className={`review__tab-status review__tab-status--${displayStatus?.toLowerCase() ?? 'none'}`} aria-hidden="true">{status?.icon ?? '–'}</span>
             {doc.label}
             <span className="sr-only">({status?.label ?? '판정 없음'})</span>
           </button>
@@ -187,7 +191,7 @@ export default function ReviewDetail({ role, applicationId, documentId, slotKey,
           <section className="panel" aria-labelledby="panel-ocr">
             <div className="panel__head">
               <h2 id="panel-ocr"><span className="panel__step">3</span>판독 결과{activeDoc && <small>{activeDoc.label}</small>}</h2>
-              {activeDoc?.status && <StatusBadge status={activeDoc.status} />}
+              {activeDoc?.status && <StatusBadge status={sourceReviewStatus(activeDoc.status, activeDoc.ocr_fallback_reason, activeDoc.ocr_confidence)!} />}
             </div>
             {activeDoc ? <>
               {activeDoc.findings.length ? <ul className="reasons">{(activeDoc.finding_views ?? activeDoc.findings).map((finding, index) => <li key={index}>
@@ -197,12 +201,13 @@ export default function ReviewDetail({ role, applicationId, documentId, slotKey,
               </li>)}</ul> : <p className="muted">이 서류에 저장된 확인 사유가 없습니다.</p>}
               {activeDoc.ocr_quality_note && <p className="ocr-note">{activeDoc.ocr_quality_note}</p>}
               {activeDoc.ocr_fallback_reason && <p className="ocr-note">{activeDoc.ocr_fallback_reason}</p>}
+              {fieldCaution && <p className="ocr-field-caution" role="note" data-ocr-field-caution>{fieldCaution}</p>}
               <dl className="fields">{Object.entries(activeDoc.extracted).map(([key, value]) => {
                 const view = formatField(key, value)
                 if (view.kind === 'hidden') return null
                 const label = fieldLabel(key)
                 return <div key={key}>
-                  <dt>{label}</dt><dd><FieldValue view={view} />{activeDoc.bboxes[key] && <button type="button" className="btn btn--sm" onClick={() => setFocus({ documentId: activeDoc.document_id, bbox: activeDoc.bboxes[key], label, scoreKey: null })}>원본 위치</button>}</dd>
+                  <dt>{label}</dt><dd><FieldValue view={view} />{fieldCaution && <small className="ocr-field-tag">미확인 보조값</small>}{activeDoc.bboxes[key] && <button type="button" className="btn btn--sm" onClick={() => setFocus({ documentId: activeDoc.document_id, bbox: activeDoc.bboxes[key], label, scoreKey: null })}>원본 위치</button>}</dd>
                 </div>
               })}</dl>
             </> : <p className="muted">{activeForm ? '작성서식의 입력 내용은 원본 열람 영역의 PDF에서 확인해 주세요.' : '원본 없는 항목의 기존 저장 사유는 위 신청 전체 사유에서 확인할 수 있습니다.'}</p>}

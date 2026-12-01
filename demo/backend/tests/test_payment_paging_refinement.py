@@ -152,3 +152,10 @@ def test_changed_source_financial_fields_cannot_reuse_table_proof(key):
     verdict=check_document(requirement(),ocr)
     assert verdict.status=='NEEDS_REVIEW'
     assert UNCERTAIN in verdict.codes
+
+
+# Isolate the original structure/workplace predicate from the independent D10-b hold.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

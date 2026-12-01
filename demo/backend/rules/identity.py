@@ -79,7 +79,7 @@ def nhis_subscriber_assessment(
         except ValueError:
             pass
     elif own_name == identity.name and not own_birth:
-        # 현재 판독기는 일부 자격확인서에서 성명만 읽으므로 기존의 본인 명의 인정은 유지한다.
+        # Legacy 성명-only 결과의 본인 명의 인정은 유지한다. 일반 자격확인서의 현재 신원 추출 지원을 뜻하지 않는다.
         return None
 
     if not own_name:

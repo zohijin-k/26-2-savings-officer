@@ -28,6 +28,8 @@ from typing import Any, Iterable, Mapping
 
 from sqlmodel import select
 
+from .rules.ocr_trust import project_score_uncertainty, unverified_document
+
 from engine_v2.pipeline.privacy import mask_rrn
 
 from .llm_client import TextProvider, configured_provider
@@ -222,9 +224,16 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
     scrub = _Scrubber(_sensitive_literals(detail, form1, identity))
     names = {str(v).strip() for v in (detail.get("name"), form1.get("name"), identity.get("name")) if v}
     birth = _ymd(identity.get("birth")) or _ymd(form1.get("birth"))
-    ai = detail.get("ai") or {}
-    score = detail.get("score_sheet") or {}
+    from .rules.ocr_trust import project_eligibility_uncertainty, project_historical_reasons
+    eligibility_rows = project_eligibility_uncertainty(detail.get("eligibility") or [], detail.get("documents") or [])
+    ai = dict(detail.get("ai") or {})
+    ai["reasons"] = project_historical_reasons(ai.get("reasons") or [], eligibility_rows, detail.get("documents") or [])
+    uncertain_eligibility = {row.get("key") for row in eligibility_rows if row.get("unverified_ocr_source")}
+    score = project_score_uncertainty(detail.get("score_sheet") or {}, detail.get("documents") or [])
     items = score.get("items") or []
+    unverified_score_keys = {item.get("key") for item in items if item.get("unverified_ocr_source")}
+    if score.get("income_unverified"):
+        unverified_score_keys.add("income")
     age_band = next((i.get("band") for i in items if i.get("key") == "age"), None)
 
     evidence: dict[str, dict[str, str]] = {}
@@ -237,9 +246,19 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
 
     reasons = []
     for reason in (ai.get("reasons") or [])[:30]:
+        if "income" in unverified_score_keys and reason.get("code") in {
+                "INCOME_OVER_THRESHOLD", "INCOME_UNDETERMINED", "INCOME_SCORE_UNAVAILABLE",
+                "HEALTH_INSURANCE_HOUSEHOLD_SIZE_UNCONFIRMED", "APPLICATION_HOUSEHOLD_SIZE_DIFFERS"}:
+            continue  # Historical income assertion depends on unverified source evidence.
         reasons.append({"code": reason.get("code"), "doc_type": reason.get("doc_type"),
                         "message": scrub.text(reason.get("message"))})
         add_evidence(reason.get("code"), reason.get("message"), label=_projected_title(reason))
+
+    if "income" in unverified_score_keys:
+        reason = {"code": "HISTORICAL_INCOME_SOURCE_REVIEW", "doc_type": "건강보험자격확인서",
+                  "message": "저장된 소득 심사의 판독 근거가 미확인입니다. 원본을 재확인해야 합니다."}
+        reasons.append(reason)
+        add_evidence(reason["code"], reason["message"], label="저장된 소득 근거 원본 확인 필요")
 
     documents = []
     for doc in (detail.get("documents") or [])[:20]:
@@ -255,8 +274,11 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
             "status": doc.get("status"),
             "status_label": STATUS_LABELS.get(doc.get("status") or "", "판정 없음"),
             "findings": findings,
-            "facts": _document_facts(doc.get("extracted") or {}, names, birth, scrub),
+            "facts": ({} if unverified_document(doc, confidence_key="ocr_confidence", reason_key="ocr_fallback_reason")
+                      else _document_facts(doc.get("extracted") or {}, names, birth, scrub)),
         }
+        if unverified_document(doc, confidence_key="ocr_confidence", reason_key="ocr_fallback_reason"):
+            entry["facts_status"] = "UNVERIFIED_OCR"
         if doc.get("detected_doc_type") and doc.get("detected_doc_type") != doc.get("expected_doc_type"):
             entry["detected_doc_type"] = doc.get("detected_doc_type")
         if isinstance(doc.get("ocr_confidence"), (int, float)):
@@ -267,7 +289,18 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
         documents.append(entry)
 
     eligibility = []
-    for row in detail.get("eligibility") or []:
+    for row in eligibility_rows:
+        if row.get("unverified_ocr_source"):
+            eligibility.append({"key": row.get("key"), "label": row.get("label"), "ok": None,
+                                "basis": scrub.text(row.get("basis")), "unverified_ocr_source": True,
+                                "evidence_code": f"HISTORICAL_{str(row.get('key')).upper()}_SOURCE_REVIEW"})
+            continue
+        if row.get("key") == "income" and "income" in unverified_score_keys:
+            basis = "저장된 소득 심사 근거가 미확인이므로 원본을 재확인해야 합니다."
+            eligibility.append({"key": row.get("key"), "label": row.get("label"), "ok": None,
+                                "basis": basis, "unverified_ocr_source": True,
+                                "evidence_code": "HISTORICAL_INCOME_SOURCE_REVIEW"})
+            continue
         eligibility.append({"key": row.get("key"), "label": row.get("label"), "ok": bool(row.get("ok")),
                             "basis": scrub.text(row.get("basis"))})
         if not row.get("ok") and row.get("key"):
@@ -283,6 +316,11 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
 
     score_items = []
     for item in items:
+        if item.get("unverified_ocr_source"):
+            unverified_score_keys.add(item["key"])
+            item = {**item, "score": None, "band": None, "incomplete": True,
+                    "basis": "저장된 심사표의 미확인 판독 근거는 원본 재검토가 필요합니다."}
+
         score_items.append({"key": item.get("key"), "label": item.get("label"), "score": item.get("score"),
                             "max_score": item.get("max_score"), "band": item.get("band"),
                             "basis": scrub.text(item.get("basis")), "incomplete": bool(item.get("incomplete")),
@@ -295,6 +333,10 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
     if len(tiebreak) >= 4:
         # [-총점, 소득%, -거주일수, -근로일수, -출생순번]. 출생순번은 생년월일이라 보내지 않는다.
         tie = {"income_percent": tiebreak[1], "residence_days": _neg(tiebreak[2]), "work_days": _neg(tiebreak[3])}
+
+    for key, tie_key in (("residence", "residence_days"), ("work", "work_days"), ("income", "income_percent")):
+        if key in unverified_score_keys:
+            tie.pop(tie_key, None)
 
     form = {label: scrub.text(form1.get(key), 60) for key, label in FORM_FIELDS.items() if form1.get(key)}
     form.update({label: _ymd(form1.get(key)) for key, label in FORM_DATE_FIELDS.items() if _ymd(form1.get(key))})
@@ -313,11 +355,13 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
         "applicant": {"region": detail.get("region") or None, "age_band": age_band, "application_form": form},
         "ai": {
             "final_status": ai.get("final_status"),
-            "final_status_label": STATUS_LABELS.get(ai.get("final_status") or "", "미심사"),
+            "final_status_label": (STATUS_LABELS.get(ai.get("final_status") or "", "미심사") +
+                                   (" (저장 이력 · 근거 재확인 필요)" if unverified_score_keys or uncertain_eligibility else "")),
             "document_check_status": ai.get("stage1_status"),
             "document_check_label": STATUS_LABELS.get(ai.get("stage1_status") or "", "판정 없음"),
             "eligibility_check_status": ai.get("stage2_status"),
-            "eligibility_check_label": STATUS_LABELS.get(ai.get("stage2_status") or "", "판정 없음"),
+            "eligibility_check_label": ("저장된 심사 근거 원본 재확인 필요" if unverified_score_keys or uncertain_eligibility else
+                                         STATUS_LABELS.get(ai.get("stage2_status") or "", "판정 없음")),
             "recommended_action": ai.get("recommended_action"),
             "reasons": reasons,
         },
@@ -325,9 +369,11 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
         "eligibility": eligibility,
         "exclusions": exclusions,
         "score_sheet": {
-            "total": score.get("total"), "max_total": score.get("max_total"),
-            "income_percent": score.get("income_percent"), "income_status": score.get("income_status"),
-            "incomplete": bool(score.get("incomplete")), "items": score_items, "tiebreak": tie,
+            "total": None if unverified_score_keys else score.get("total"), "max_total": score.get("max_total"),
+            "income_percent": None if "income" in unverified_score_keys else score.get("income_percent"),
+            "income_status": "UNDETERMINED" if "income" in unverified_score_keys else score.get("income_status"),
+            **({"facts_status": "UNVERIFIED_OCR"} if unverified_score_keys else {}),
+            "incomplete": bool(score.get("incomplete")) or bool(unverified_score_keys), "items": score_items, "tiebreak": tie,
             "notes": [scrub.text(note, 200) for note in (score.get("notes") or [])[:5]],
         },
         "observations": observations,
@@ -649,7 +695,7 @@ def rule_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
                 add(doc.get("slot_key"), evidence.get(code, {}).get("label") or code_label(code),
                     finding.get("message") or "", [code])
     for row in unmet:
-        code = f"ELIGIBILITY_{str(row.get('key')).upper()}"
+        code = row.get("evidence_code") or f"ELIGIBILITY_{str(row.get('key')).upper()}"
         add(None, evidence.get(code, {}).get("label") or "자격요건 미충족", row.get("basis", ""), [code])
     # 자동 대조는 서류 하나에 명의·생년월일이 함께 나오면 한 항목으로 묶는다.
     by_slot: dict[Any, list[dict[str, Any]]] = {}
@@ -661,7 +707,7 @@ def rule_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
         fields = "·".join(dict.fromkeys(_FIELD_WORDS.get(i.get("field"), i.get("field") or "값") for i in items))
         add(slot, title, f"원본의 {fields}을 신청서와 대조해 주세요.", [i["code"] for i in items])
 
-    if ai.get("final_status") == "PASS":
+    if ai.get("final_status") == "PASS" and score.get("facts_status") != "UNVERIFIED_OCR":
         headline = "모든 서류 적합 · 자격요건 충족" + (f" · {total}" if total else "")
     elif points:
         headline = f"{label} — " + "·".join(p["title"] for p in points[:2])

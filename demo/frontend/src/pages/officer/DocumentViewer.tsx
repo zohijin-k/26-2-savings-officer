@@ -1,10 +1,10 @@
 /**
  * 원본 뷰어 — 분할 심사 뷰의 좌측 55% (R4.1/R4.2/R4.3).
  *
- * 이 컴포넌트의 금칙은 하나다: **원본을 로컬에 저장하는 경로를 만들지 않는다.**
- * pdf.js가 `/api/files/{id}`(항상 `inline`)를 그대로 읽어 캔버스에 그린다. 저장
- * 버튼도, blob 링크도 없다. 담당자가 심사 1건을 처리하는 동안 파일이 개인 PC로
- * 내려가는 일이 없어야 보관·파기 책임이 옮겨가지 않는다.
+ * 별도 파일 저장 버튼이나 blob 저장 링크를 제공하지 않는다.
+ * pdf.js가 권한 검사된 `/api/files/{id}`의 바이트를 받아 브라우저에서 그린다.
+ * 응답은 inline/no-store지만, 이것이 기기로 바이트가 전송되지 않거나 사용자가
+ * 내용을 보관할 수 없다는 보장은 아니다. 기관의 보관·접근 정책은 별도로 정한다.
  *
  * PDF는 모든 쪽을 세로로 이어 붙여 스크롤로 넘겨 본다. 쪽마다 자리(크기)는 열자마자
  * 잡아두고, 실제 캔버스는 화면 근처에 온 쪽만 그린다 — 수십 쪽짜리 서류를 열어도
@@ -137,6 +137,8 @@ export default function DocumentViewer({ doc, highlight, highlightLabel }: Props
   const [prevDocUrl, setPrevDocUrl] = useState(doc.file_url)
   if (prevDocUrl !== doc.file_url) {
     setPrevDocUrl(doc.file_url)
+    // A quick tab round-trip must not render a PDF destroyed by effect cleanup.
+    setLoaded(null)
     setCurrentPage(1)
     setImageSize({ width: 0, height: 0 })
     setError('')

@@ -41,7 +41,7 @@ def test_source_shaped_work_failure_reaches_all_consumers(client,case):
             fields={**doc.ocr_json["fields"],"성명":sample.NAME,"생년월일":sample.BIRTH.isoformat()}
             if doc.slot_key=="work_proof":
                 doc.doc_type=doc.expected_doc_type=str(read.detected_doc_type)
-                doc.ocr_json={"fields":read.fields,"confidence":read.confidence,"image_quality":read.image_quality,
+                doc.ocr_json={"tier":"fixture", "fields":read.fields,"confidence":read.confidence,"image_quality":read.image_quality,
                               "issue_date":read.issue_date.isoformat()}
             else:
                 doc.ocr_json={**doc.ocr_json,"fields":fields}

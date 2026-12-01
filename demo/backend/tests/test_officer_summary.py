@@ -2,6 +2,7 @@
 
 네트워크는 쓰지 않는다. 제공자는 가짜 transport로 대신한다.
 """
+from copy import deepcopy
 import json
 import logging
 
@@ -62,8 +63,13 @@ SECRETS = ["김비밀", "이타인", "김가족", "1997-03-09", "1997.03.09", "9
            "DS-SECRET-1", "/api/files", "복무 완료", "-730000", "통화함"]
 
 
-def payload():
-    return summary.summary_payload(DETAIL, FORM1, IDENTITY)
+def payload(*, resident_confidence=None):
+    detail = deepcopy(DETAIL)
+    if resident_confidence is not None:
+        # Factual assertions below use a confirmed reading; the default .6 fixture
+        # remains unverified and is covered by test_unverified_ocr_consumers.
+        detail["documents"][0]["ocr_confidence"] = resident_confidence
+    return summary.summary_payload(detail, FORM1, IDENTITY)
 
 
 # ── 투영 ───────────────────────────────────────────────────────────────────
@@ -75,7 +81,7 @@ def test_payload_carries_no_personal_values():
 
 
 def test_payload_keeps_explanatory_facts_as_derived_values():
-    data = payload()
+    data = payload(resident_confidence=.96)
     resident = data["documents"][0]
     assert resident["facts"]["전입일"] == "2021-02-20"
     assert resident["facts"]["성명 대조"] == "신청자와 다름"
@@ -88,7 +94,7 @@ def test_payload_keeps_explanatory_facts_as_derived_values():
 
 
 def test_observations_become_evidence_codes():
-    codes = {item["code"] for item in payload()["evidence_codes"]}
+    codes = {item["code"] for item in payload(resident_confidence=.96)["evidence_codes"]}
     assert {"LOW_OCR_CONFIDENCE", "OBS_NAME_DIFFERS_RESIDENT_ABSTRACT", "OBS_TRANSFER_IN_DIFFERS",
             "ELIGIBILITY_INCOME", "SCORE_INCOME_INCOMPLETE"} <= codes
     assert "OBS_EMPLOYED_AT_DIFFERS" not in codes  # 신청서와 서류 취업일이 같다
@@ -122,7 +128,7 @@ def answer(**overrides):
 
 
 def test_validate_drops_ungrounded_points_and_unknown_slots():
-    data = payload()
+    data = payload(resident_confidence=.96)
     scrub = summary._Scrubber(summary._sensitive_literals(DETAIL, FORM1, IDENTITY))
     result = summary.validate("```json\n" + answer() + "\n```", data, scrub)
     assert [p["codes"] for p in result["check_points"]] == [["LOW_OCR_CONFIDENCE"], ["OBS_TRANSFER_IN_DIFFERS"]]
@@ -132,7 +138,7 @@ def test_validate_drops_ungrounded_points_and_unknown_slots():
 
 @pytest.mark.parametrize("raw", [None, "", "not json", "[]", json.dumps({"headline": ""}), "{\"check_points\": []}"])
 def test_validate_rejects_unusable_answers(raw):
-    assert summary.validate(raw, payload()) is None
+    assert summary.validate(raw, payload(resident_confidence=.96)) is None
 
 
 CODE_TOKEN = __import__("re").compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\b(?:PASS|FAIL)\b")
@@ -148,7 +154,7 @@ def visible_text(result):
 
 
 def test_codes_never_reach_screen_text_and_evidence_is_plain_language():
-    data = payload()
+    data = payload(resident_confidence=.96)
     raw = answer(headline="LOW_OCR_CONFIDENCE 때문에 NEEDS_REVIEW",
                  status_explanation="초본(LOW_OCR_CONFIDENCE, 신뢰도 0.6)이 PASS가 아님. WHATEVER_CODE 참고",
                  check_points=[{"slot_key": "resident_abstract", "title": "OBS_TRANSFER_IN_DIFFERS",
@@ -164,7 +170,7 @@ def test_codes_never_reach_screen_text_and_evidence_is_plain_language():
 
 
 def test_check_point_points_at_the_field_to_highlight():
-    detail = {**DETAIL, "documents": [{**DETAIL["documents"][0], "bboxes": {"전입일": {"page": 0}, "성명": {"page": 0}}},
+    detail = {**DETAIL, "documents": [{**DETAIL["documents"][0], "bboxes": {"전입일": {"page": 0}, "성명": {"page": 0}}, "ocr_confidence": .96},
                                       DETAIL["documents"][1]]}
     data = summary.summary_payload(detail, FORM1, IDENTITY)
     point = {"slot_key": "resident_abstract", "title": "t", "detail": "", "codes": ["OBS_TRANSFER_IN_DIFFERS"]}

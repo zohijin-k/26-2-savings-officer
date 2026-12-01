@@ -94,3 +94,11 @@ def test_mismatching_identity_does_not_reject_on_other_persons_history():
     assert "NHIS_HISTORY_PERIOD_MISSING" in check.codes
     assert check.status == "NEEDS_REVIEW"
     assert all(f.severity != "FAIL" for f in check.findings)
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

@@ -32,7 +32,7 @@ def add(aid, *, status='draft', year=2026, program='double_savings', member='가
         s.add(a)
         s.add(models.Document(application_id=aid, slot_key='nhis_qualification',
                              doc_type='건강보험자격확인서', file_path=f'FAKE-{aid}.pdf',file_format='pdf',
-                             ocr_json={'fields':{'가구원목록':json.dumps([{'성명':member,'생년월일':'2001-01-01'}])}}))
+                             ocr_json={'tier': 'fixture', 'confidence': .99, 'fields':{'가구원목록':json.dumps([{'성명':member,'생년월일':'2001-01-01'}])}}))
         if reviewed:
             s.add(models.Review(application_id=aid, final_status='PASS', stage2_status='PASS',
                                 officer_memo='FAKE memo', officer_decision='approve', officer_role='province',

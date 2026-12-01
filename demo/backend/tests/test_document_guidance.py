@@ -53,3 +53,11 @@ def test_pdf_changes_only_the_designated_fragment_on_normal_rule_path():
         for key in ("message", "how_to_fix"):
             expected[key] = expected[key].replace(PHOTO_RETAKE_GUIDANCE, "")
         assert actual.as_dict() == expected
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

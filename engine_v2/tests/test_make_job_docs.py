@@ -10,7 +10,10 @@ def test_engine_registers_package_extractors():
         assert doc_type in EXTRACTORS
 
 
-def test_generated_text_pdfs_read_back_exactly(tmp_path):
+def test_generated_text_pdfs_read_back_exactly(tmp_path, monkeypatch):
+    from .synthetic_form_templates import interview_template
+    path = interview_template(tmp_path / "authored-interview.pdf", make_job_docs)
+    monkeypatch.setattr(make_job_docs, "INTERVIEW_TEMPLATE", path)
     manifest = make_job_docs.generate(tmp_path, n=1, seed=11, conditions=("text",))
     assert len(manifest["files"]) == len(make_job_docs.LAYOUTS)
     for entry in manifest["files"]:

@@ -57,3 +57,11 @@ Questions to answer:
 - Synthetic CER and extracted field accuracy are separate: perspective can preserve text while breaking coordinate-based extraction.
 - Keep real-document masking enabled by default; only explicitly synthetic evaluation may opt out.
 - Model assets and generated evaluation images/results are ignored, never staged.
+
+## Synthetic evidence tags across privacy boundaries
+
+A plain SHA-256 hex digest can contain a valid birth-date-shaped 13-digit run.
+OCR fields pass through `engine_v2.pipeline.privacy.mask_data`; redacting that run is intentional and must not be disabled for a test.
+Use `hashlib.sha256(content).digest().hex(":")` for synthetic file-to-result tags carried in OCR fields. Keep real file-byte equality checks.
+`demo/backend/tests/test_ocr_gate.py::test_reader_tag_survives_privacy_masking_with_fixed_digest_collision` fixes the collision input and verifies that an actual resident-number suffix is still masked.
+The concurrent-owner and replacement tests must continue asserting that the final stored result matches the final original.

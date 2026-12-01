@@ -91,7 +91,8 @@ def test_measure_uses_original_classification_extraction_and_verdict(source_pdf,
     }, identity={"name": NAME, "birth": BIRTH}, rasterize=True)
     assert len(fake_own) == 1
     assert result["failed"] == "X" and result["detected"] == "nhis_acquisition_loss"
-    assert result["type_match"] == "O" and result["status"] == "PASS"
+    # The measured original remains a text-bearing PDF even when OCR is forced.
+    assert result["type_match"] == "O" and result["status"] == "NEEDS_REVIEW"
     assert all(metric["match"] == "O" for metric in result["fields"].values())
     assert result["pages"] == 1 and result["seconds_per_page"] > 0
     assert result["confirmed_reupload_codes"] == []

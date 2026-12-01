@@ -82,7 +82,7 @@ def make_application(*, a="확실한 공란", b="확실한 공란", premium=None
                                   doc_type=str(req.doc_type), expected_doc_type=str(req.doc_type),
                                   file_path="FAKE-document.pdf", file_format="pdf", declared_issue_date=date(2026, 4, 7),
                                   stage1_status=fact.get("status", "PASS"),
-                                  ocr_json={"confidence": .95, "image_quality": .95, "has_signature": True,
+                                  ocr_json={"tier": "fixture", "confidence": .95, "image_quality": .95, "has_signature": True,
                                             "issue_date": "2026-04-07", "fields": fields, "bboxes": fact.get("bboxes", {})})
             session.add(row)
         session.commit()

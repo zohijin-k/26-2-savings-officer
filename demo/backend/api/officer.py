@@ -42,6 +42,8 @@ from ..models import (
     Review,
     get_session,
 )
+from ..rules.ocr_trust import project_score_uncertainty
+
 from ..rules.facts import extract_region, extract_town
 from ..rules.age_eligibility import assess_age
 from ..rules.doc_types import DocType
@@ -665,6 +667,7 @@ def _document_view(d: Document, labels: dict[str, str]) -> dict[str, Any]:
 
     `file_url`은 인라인 스트리밍 주소다. 다운로드 주소는 존재하지 않는다 (R4.1).
     """
+    from engine_v2.pipeline.text_layer_trust import source_reason
     ocr = mask_data(d.ocr_json or {})
     # 11-28 이전에 저장된 '열 수 없는 파일' 사유에는 서버 저장 경로가 들어 있다: 응답에서는 뺀다.
     ocr["fields"] = without_open_error_text(ocr.get("fields") or {})
@@ -693,7 +696,8 @@ def _document_view(d: Document, labels: dict[str, str]) -> dict[str, Any]:
         "ocr_confidence": ocr.get("confidence"),
         "ocr_tier": ocr.get("tier"),
         "ocr_engine": ocr.get("engine") or ocr.get("tier"),
-        "ocr_fallback_reason": ocr.get("fallback_reason") or None,
+        "ocr_fallback_reason": source_reason(d.doc_type, ocr.get("tier"), ocr.get("engine"),
+                                             ocr.get("fallback_reason"), d.file_format) or None,
         "ocr_quality_note": ocr.get("quality_note") or None,
         "declared_issue_date": (
             d.declared_issue_date.isoformat() if d.declared_issue_date else None
@@ -702,7 +706,7 @@ def _document_view(d: Document, labels: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def _eligibility(entry: Entry, items: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def _eligibility(entry: Entry, items: dict[str, dict[str, Any]], documents=None) -> list[dict[str, Any]]:
     """자격요건 체크리스트 ①~④ (공고문).
 
     소득·거주지는 심사표 근거를, 연령·근로는 독립 자격 판정의 근거를 쓴다.
@@ -742,6 +746,8 @@ def _eligibility(entry: Entry, items: dict[str, dict[str, Any]]) -> list[dict[st
                 "key": "work",
                 "label": "③ 근로 — 공고일 기준 계속 근로 중",
                 "ok": work.get("status") == "MET",
+                "source_document_ids": [e["document_id"] for e in (work.get("evidence") or [])
+                                        if isinstance(e, dict) and e.get("document_id") is not None],
                 "basis": work.get("basis", "근로 계속성 판정 근거가 없어 담당자 확인이 필요합니다."),
             }
         )
@@ -751,10 +757,12 @@ def _eligibility(entry: Entry, items: dict[str, dict[str, Any]]) -> list[dict[st
                 "key": "income",
                 "label": "④ 소득 — 가구 기준 중위소득 140% 이하",
                 "ok": score.get("income_status") == "MET",
+                **({"unverified_ocr_source": True} if items.get("income", {}).get("unverified_ocr_source") else {}),
                 "basis": items.get("income", {}).get("basis", "소득을 확인할 수 없습니다."),
             }
         )
-    return rows
+    from ..rules.ocr_trust import project_eligibility_uncertainty
+    return project_eligibility_uncertainty(rows, documents) if documents is not None else rows
 
 
 #: 엔진 2단계가 잡는 제외 사유 → 화면 표기. 실서비스에서는 행복e음·일모아 조회 자리다.
@@ -870,6 +878,18 @@ def _incoming_household_warnings(app: Application) -> list[dict[str, Any]]:
             continue
         links = (source_review.review_payload_json or {}).get("related_applications") or []
         if any(link.get("application_id") == app.id for link in links):
+            from .common import document_fact
+            from ..rules.ocr_trust import unverified_document
+            qualifiers = [document_fact(d) for d in list_documents(source.id)
+                          if d.doc_type == "건강보험자격확인서"]
+            if not qualifiers or any(unverified_document(d) for d in qualifiers):
+                warnings.append({
+                    "code": "HISTORICAL_HOUSEHOLD_SOURCE_REVIEW", "severity": "NEEDS_REVIEW",
+                    "message": f"연관 신청 {source.application_no}의 가구 연관 기록은 저장 이력입니다. "
+                               "판독 근거가 미확인이므로 원본 재확인이 필요합니다.",
+                    "unverified_ocr_source": True, "related_application_id": source.id,
+                })
+                continue
             warnings.append({
                 "code": "HEALTH_INSURANCE_HOUSEHOLD_RECHECK",
                 "message": f"연관 신청 {source.application_no}에서 가구원 중복이 확인되었습니다. "
@@ -906,6 +926,7 @@ def review_detail(application_id: int, role: str = Query(ROLE_PROVINCE)) -> dict
     documents = [_document_view(d, labels) for d in list_documents(application_id)]
 
     score = mask_data(review.score_json or {}) if review else {}
+    score = project_score_uncertainty(score, documents)
     items = {i["key"]: i for i in score.get("items", [])}
 
     # 심사표 항목 → 좌측에서 열어야 할 서류. 클릭 한 번에 원본으로 가기 위한 연결이다.
@@ -917,6 +938,12 @@ def review_detail(application_id: int, role: str = Query(ROLE_PROVINCE)) -> dict
         item["source_file_format"] = target["file_format"] if target else None
 
     payload = mask_data(review.review_payload_json or {}) if review else {}
+    from ..rules.ocr_trust import project_historical_reasons
+    eligibility = _eligibility(entry, items, documents)
+    current_reasons = project_historical_reasons(
+        project_reasons([readable_reason(r) for r in payload.get("reasons", [])], documents)
+        + _incoming_household_warnings(app), eligibility, documents)
+    evidence_review = any(row.get("unverified_ocr_source") for row in eligibility + current_reasons)
 
     return {
         "application_id": app.id,
@@ -948,8 +975,8 @@ def review_detail(application_id: int, role: str = Query(ROLE_PROVINCE)) -> dict
             "recommended_action": payload.get("recommended_action", ""),
             # 신청 단위 사유는 서류별 실제 사유와 맞춰 보인다(review_reasons.project_reasons, 응답 시점).
             # 엔진이 저장한 원문은 stored_reasons(감사·진단용)와 각 사유의 origin에 그대로 남는다.
-            "reasons": project_reasons([readable_reason(r) for r in payload.get("reasons", [])], documents)
-                       + _incoming_household_warnings(app),
+            "reasons": current_reasons,
+            "evidence_review_required": evidence_review,
             "stored_reasons": [readable_reason(r) for r in payload.get("reasons", [])],
         },
         "score_sheet": score,
@@ -964,7 +991,7 @@ def review_detail(application_id: int, role: str = Query(ROLE_PROVINCE)) -> dict
         # 작성 서식(P7, 선택). 업로드 서류와 같은 뷰어에서 나란히 본다 — 여기도
         # 인라인이라 다운로드 0회가 유지된다. 준비가 안 됐으면 빈 목록이다.
         "forms": form_links(application_id, officer=True),
-        "eligibility": _eligibility(entry, items),
+        "eligibility": eligibility,
         "exclusions": _exclusions(entry),
         "revision": review.revision if review else None,
         "decision": {

@@ -263,6 +263,7 @@ def document_fact(d: Document) -> dict[str, Any]:
     """채점·엔진 변환에 쓰는 표현. 판독 원값(fields·bboxes·신뢰도)을 그대로 싣는다."""
     from engine_v2.pipeline.privacy import mask_data
 
+    from engine_v2.pipeline.text_layer_trust import source_reason
     ocr = mask_data(d.ocr_json or {})
     issue_date = ocr.get("issue_date")
     parsed_issue = None
@@ -283,6 +284,9 @@ def document_fact(d: Document) -> dict[str, Any]:
         "has_signature": ocr.get("has_signature"),
         "issue_date": parsed_issue,
         "ocr_tier": ocr.get("tier"),
+        "ocr_engine": ocr.get("engine"),
+        "fallback_reason": source_reason(d.doc_type, ocr.get("tier"), ocr.get("engine"),
+                                         ocr.get("fallback_reason"), d.file_format),
         "declared_issue_date": d.declared_issue_date,
         "fields": ocr.get("fields") or {},
         "bboxes": ocr.get("bboxes") or {},

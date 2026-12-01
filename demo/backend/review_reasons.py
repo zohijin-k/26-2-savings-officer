@@ -69,13 +69,14 @@ _CODE_CATEGORY: dict[str, str] = {
     ), "ocr"),
     **dict.fromkeys((
         "RECEIPT_MANUAL_REVIEW", "MANUAL_DOCUMENT_REVIEW", "ACCOUNT_COPY_REVIEW", "VIEW_ONLY_DOCUMENT",
-        "RESIDENT_ABSTRACT_MANUAL_REVIEW",
+        "RESIDENT_ABSTRACT_MANUAL_REVIEW", "PDF_TEXT_UNVERIFIED",
         "NHIS_SUBSCRIBER_IDENTITY_REVIEW", "NHIS_DEPENDENT_INSURED_PERSON", "HEALTH_INSURANCE_HOUSEHOLD_RECHECK",
     ), "manual"),
 }
 
 #: 사유 코드 → 담당자 화면 제목. 없는 코드는 저장된 제목이나 문장 첫머리를 쓴다.
 TITLES: dict[str, str] = {
+    "PDF_TEXT_UNVERIFIED": "PDF 표시 내용과 판독값 원본 대조 필요",
     "LOW_OCR_CONFIDENCE": "OCR 판독 신뢰도 부족",
     "UNKNOWN_DOCUMENT_TYPE": "문서 종류 판별 불가",
     "WRONG_DOCUMENT_TYPE": "요구한 서류와 종류가 다름",

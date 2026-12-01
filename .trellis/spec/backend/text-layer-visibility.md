@@ -1,5 +1,7 @@
 # 글자층과 실제 화면의 일치 (11-29, RC 후속)
 
+> 2026-12-01 D10-b update: the historical limitations below remain relevant. Nonresident text-bearing PDFs now have a separate temporary automatic-PASS hold and downstream source gate; see [nonresident-text-pdf](./nonresident-text-pdf.md).
+
 > 두 저장소(savings-officer, youth)에 같은 내용으로 둔다. 코드는 공통 OCR(`common-ocr-parity.md`) 블록이다.
 
 ## 무엇을 하는가

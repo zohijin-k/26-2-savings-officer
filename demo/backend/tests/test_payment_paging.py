@@ -254,3 +254,10 @@ def test_api_list_and_final_check_keep_paging_severity(client, tmp_path, monkeyp
     final = client.get(f"/api/applications/{application.id}/final-check").json()
     blocking = [r for r in final["blockers"] if r["kind"] == "document" and r["target"] == "nhis_payment"]
     assert bool(blocking) is (expected == "FAIL")
+
+
+# Isolate the original structure/workplace predicate from the independent D10-b hold.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

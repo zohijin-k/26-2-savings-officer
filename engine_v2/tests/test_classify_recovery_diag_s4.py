@@ -20,7 +20,7 @@ def _rows(out):
     return [json.loads(line) for line in (out / 'rows.jsonl').read_text().splitlines()]
 
 
-def test_unread_address_table_turns_the_absence_fail_into_review(tmp_path, fake_ocr):
+def test_unread_address_table_is_reviewed_without_absence_claim(tmp_path, fake_ocr):
     root = tmp_path / 'root'
     root.mkdir()
     # Page 0 carries only the title; the address table is not in the text layer.
@@ -28,9 +28,10 @@ def test_unread_address_table_turns_the_absence_fail_into_review(tmp_path, fake_
     out = tmp_path / 'out'
     tool.run(root, out)
     (row,) = _rows(out)
-    # Production (11-18 S4) already reviews this absence, so the shadow finds no absence FAIL left.
+    # Unobserved history is not a negative value; no absence FAIL reaches S4.
     assert row['form'] == 'RESIDENT_ABSTRACT' and row['decision'] == 'NEEDS_REVIEW'
-    assert ['MISSING_ADDRESS_HISTORY', 'NEEDS_REVIEW'] in row['reasons']
+    assert ['ADDRESS_HISTORY_INCOMPLETE', 'NEEDS_REVIEW'] in row['reasons']
+    assert not any(code == 'MISSING_ADDRESS_HISTORY' for code, _ in row['reasons'])
     assert row['s4'] is None
     assert 'S4 0 0 0' in (out / 'summary.txt').read_text()
 

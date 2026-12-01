@@ -7,7 +7,7 @@ from demo.backend.api import common, officer
 from demo.backend.main import app
 from demo.backend.tests.test_access_control import security
 
-PUBLIC_KEYS = {'document_id', 'slot_key', 'file_name', 'file_format', 'file_url',
+PUBLIC_KEYS = {'document_version', 'document_id', 'slot_key', 'file_name', 'file_format', 'file_url',
                'expected_doc_type', 'detected_doc_type', 'declared_issue_date',
                'status', 'findings', 'extracted', 'page_index', 'uploaded_at'}
 
@@ -47,6 +47,8 @@ def test_owner_views_exclude_telemetry_keep_evidence_and_reject_other_owner(secu
             assert rows
             for shown in rows:
                 assert set(shown) == PUBLIC_KEYS
+                assert len(shown['document_version']) == 64
+                assert shown['file_url'].endswith('?version=' + shown['document_version'])
                 assert 'SYNTHETIC_INTERNAL' not in str(shown)
                 assert 'SYNTHETIC_PRIVATE_DETAIL' not in str(shown)
             outsider = TestClient(app)

@@ -36,7 +36,7 @@ from .llm_client import TextProvider, configured_provider
 from .models import ReviewSummary, get_session
 
 #: 프롬프트·투영 규칙이 바뀌면 올린다. 해시에 들어가 기존 캐시가 다시 생성된다.
-SUMMARY_VERSION = 5
+SUMMARY_VERSION = 6
 LABEL = "AI 종합의견(참고용)"
 MAX_CHECK_POINTS = 4
 #: 같은 입력으로 방금 실패했다면 이 시간 동안은 다시 부르지 않는다(화면 반복 열기 대비).
@@ -104,6 +104,9 @@ class _Scrubber:
     """
 
     _PATTERNS = (
+        # Generated application identifiers may be embedded in incoming related
+        # application warnings; they are not factual evidence for the provider.
+        (re.compile(r"(?<![A-Za-z0-9_])(?:DS|JP)-\d{4}-\d{6,}(?![A-Za-z0-9_])"), "(신청번호)"),
         (re.compile(r"(?<!\d)\d{6}\s*-?\s*[1-8][\d*]{6}(?!\d)"), "(주민번호)"),
         (re.compile(r"(?<!\d)0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)"), "(전화번호)"),
         (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "(이메일)"),
@@ -142,6 +145,8 @@ def _sensitive_literals(detail: Mapping[str, Any], form1: Mapping[str, Any],
                                          form1.get("accountHolder")) if v}
     births = {d for d in (_ymd(form1.get("birth")), _ymd(identity.get("birth"))) if d}
     pairs: list[tuple[str, str]] = [(name, "신청자") for name in applicant_names]
+    if detail.get("application_no"):
+        pairs.append((str(detail["application_no"]), "(신청번호)"))
     for key, token in (("address", "(주소)"), ("mobile", "(전화번호)"), ("email", "(이메일)"),
                        ("accountNo", "(계좌)"), ("bankName", "(은행)"), ("workplaceName", "(사업장)")):
         if form1.get(key):
@@ -234,6 +239,8 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
     unverified_score_keys = {item.get("key") for item in items if item.get("unverified_ocr_source")}
     if score.get("income_unverified"):
         unverified_score_keys.add("income")
+    evidence_review_required = bool(ai.get("evidence_review_required") or
+                                    unverified_score_keys or uncertain_eligibility)
     age_band = next((i.get("band") for i in items if i.get("key") == "age"), None)
 
     evidence: dict[str, dict[str, str]] = {}
@@ -291,9 +298,11 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
     eligibility = []
     for row in eligibility_rows:
         if row.get("unverified_ocr_source"):
+            code = f"HISTORICAL_{str(row.get('key')).upper()}_SOURCE_REVIEW"
+            add_evidence(code, row.get("basis"), label="저장된 자격 근거 원본 확인 필요")
             eligibility.append({"key": row.get("key"), "label": row.get("label"), "ok": None,
                                 "basis": scrub.text(row.get("basis")), "unverified_ocr_source": True,
-                                "evidence_code": f"HISTORICAL_{str(row.get('key')).upper()}_SOURCE_REVIEW"})
+                                "evidence_code": code})
             continue
         if row.get("key") == "income" and "income" in unverified_score_keys:
             basis = "저장된 소득 심사 근거가 미확인이므로 원본을 재확인해야 합니다."
@@ -355,12 +364,13 @@ def summary_payload(detail: Mapping[str, Any], form1: Mapping[str, Any] | None =
         "applicant": {"region": detail.get("region") or None, "age_band": age_band, "application_form": form},
         "ai": {
             "final_status": ai.get("final_status"),
+            "evidence_review_required": evidence_review_required,
             "final_status_label": (STATUS_LABELS.get(ai.get("final_status") or "", "미심사") +
-                                   (" (저장 이력 · 근거 재확인 필요)" if unverified_score_keys or uncertain_eligibility else "")),
+                                   (" (저장 이력 · 근거 재확인 필요)" if evidence_review_required else "")),
             "document_check_status": ai.get("stage1_status"),
             "document_check_label": STATUS_LABELS.get(ai.get("stage1_status") or "", "판정 없음"),
             "eligibility_check_status": ai.get("stage2_status"),
-            "eligibility_check_label": ("저장된 심사 근거 원본 재확인 필요" if unverified_score_keys or uncertain_eligibility else
+            "eligibility_check_label": ("저장된 심사 근거 원본 재확인 필요" if evidence_review_required else
                                          STATUS_LABELS.get(ai.get("stage2_status") or "", "판정 없음")),
             "recommended_action": ai.get("recommended_action"),
             "reasons": reasons,
@@ -707,7 +717,8 @@ def rule_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
         fields = "·".join(dict.fromkeys(_FIELD_WORDS.get(i.get("field"), i.get("field") or "값") for i in items))
         add(slot, title, f"원본의 {fields}을 신청서와 대조해 주세요.", [i["code"] for i in items])
 
-    if ai.get("final_status") == "PASS" and score.get("facts_status") != "UNVERIFIED_OCR":
+    if (ai.get("final_status") == "PASS" and not ai.get("evidence_review_required")
+            and score.get("facts_status") != "UNVERIFIED_OCR"):
         headline = "모든 서류 적합 · 자격요건 충족" + (f" · {total}" if total else "")
     elif points:
         headline = f"{label} — " + "·".join(p["title"] for p in points[:2])

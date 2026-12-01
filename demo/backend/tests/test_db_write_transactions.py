@@ -4,6 +4,7 @@ These tests exercise the real mutation handlers and transaction/file boundaries.
 OCR and submission eligibility are explicit concurrency stubs, always REVIEW;
 policy/OCR/ownership behavior is covered by the existing HTTP regression suites.
 """
+from demo.backend.tests.security_support import document_delete_request
 import asyncio
 from hashlib import sha256
 from io import BytesIO
@@ -76,7 +77,7 @@ def _worker(url, storage, namespace, aid, action, output, entered=None, release=
         if action in {"submit", "paused_submit"}:
             result = review.submit(aid)
         elif action == "delete":
-            result = documents.delete_document(aid, document_id)
+            result = documents.delete_document(aid, document_id, request=document_delete_request(document_id))
         else:
             result = asyncio.run(documents.upload_document(
                 aid, UploadFile(BytesIO(content), filename="synthetic.pdf"),

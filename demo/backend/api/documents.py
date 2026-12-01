@@ -20,6 +20,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlmodel import select
 
+from ..document_version import require_document_version
 from ..models import transactional_write, async_session_transaction, stage_file_deletion
 from ..application_writes import serialized_application_write
 from .. import ocr_gate, upload_journal
@@ -647,7 +648,7 @@ def list_documents(application_id: int) -> list[dict[str, Any]]:
 
 @router.delete("/{application_id}/documents/{document_id}")
 @serialized_application_write
-def delete_document(application_id: int, document_id: int) -> dict[str, str]:
+def delete_document(application_id: int, document_id: int, request: Request = None) -> dict[str, str]:
     """재업로드를 위한 삭제. 파일도 같이 지운다."""
     app = _require_draft(application_id)
     checklist = _checklist(app)
@@ -664,6 +665,7 @@ def delete_document(application_id: int, document_id: int) -> dict[str, str]:
                 row = s.get(Document, document_id)
                 if row is None or row.application_id != application_id:
                     raise HTTPException(404, "서류를 찾을 수 없습니다.")
+                require_document_version(row, request.headers.get("if-match") if request is not None else None)
                 refresh_nhis = row.doc_type in nhis_types or row.expected_doc_type in nhis_types
                 target = STORAGE.parent / row.file_path
                 if target.exists():

@@ -1,8 +1,8 @@
 # 두배적금 담당자·공용 백엔드
 
-> **검증된 최신 코드 스냅샷 (2026-12-01).** 공식 개발·전체 설치·인수인계 기준은 [26-2-capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다. 이 저장소는 `apps/savings-officer`의 코드와 기존 분리 개발 이력을 함께 보존합니다. 출처 commit: [`3e1e5f8144bc`](https://github.com/zohijin-k/26-2-capstone/tree/3e1e5f8144bc2f8443dd57d0824a42c9e7b4b088/apps/savings-officer).
+> **검증된 최신 코드 스냅샷 (2026-12-02).** 공식 개발·전체 설치·인수인계 기준은 [26-2-capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다. 이 저장소는 `apps/savings-officer`의 코드와 기존 분리 개발 이력을 함께 보존합니다. 출처 commit: [`a3e3ead33d8e`](https://github.com/zohijin-k/26-2-capstone/tree/a3e3ead33d8e53eb216928015c21b3e57f56dd23/apps/savings-officer).
 >
-> 동기화 전 main `d539e1523ec08b4fd19dfb7e03396a1ef78d2c96`은 [`preserve/pre-final-sync-20261201`](https://github.com/zohijin-k/26-2-savings-officer/tree/preserve/pre-final-sync-20261201)에 보존했습니다. 기존 태그·PR·기여 이력은 유지합니다. 소스 비교·정규화 해시는 [MONOREPO_SNAPSHOT.json](MONOREPO_SNAPSHOT.json)에 있습니다.
+> 최초 동기화(2026-12-01) 전 main `d539e1523ec08b4fd19dfb7e03396a1ef78d2c96`은 [`preserve/pre-final-sync-20261201`](https://github.com/zohijin-k/26-2-savings-officer/tree/preserve/pre-final-sync-20261201)에 보존했습니다. 기존 태그·PR·기여 이력은 유지합니다. 소스 비교·정규화 해시는 [MONOREPO_SNAPSHOT.json](MONOREPO_SNAPSHOT.json)에 있습니다.
 >
 > 아래 앱별 설치 명령은 이 저장소에서도 실행할 수 있습니다. 전체 시스템용 루트 `scripts/`·`handoff/`·공통 OCR 교차 검사는 capstone 한 번 clone으로 제공합니다. 모델은 `python -m engine_v2.tools.fetch_own_models`로 준비하고 고정 SHA를 확인합니다. R6/R9 원본을 새로 포함하지 않으며 템플릿·로고는 합성 대체본입니다. 과거 공개 이력·#44의 권리 검토와 `DELIVERY_PENDING`은 계속 유지합니다.
 
@@ -14,7 +14,7 @@
 
 | 저장소 | 현재 역할 |
 |---|---|
-| [capstone](https://github.com/zohijin-k/26-2-capstone/blob/3e1e5f8144bc2f8443dd57d0824a42c9e7b4b088/README.md) | 공식 최신 Monorepo·전체 실행 소스·개발 이력 보존 |
+| [capstone](https://github.com/zohijin-k/26-2-capstone/blob/a3e3ead33d8e53eb216928015c21b3e57f56dd23/README.md) | 공식 최신 Monorepo·전체 실행 소스·개발 이력 보존 |
 | [officer](https://github.com/zohijin-k/26-2-savings-officer) | 두배적금 공용 백엔드 + 담당자 프런트 |
 | [applicant](https://github.com/zohijin-k/26-2-savings-applicant) | 두배적금 신청자 프런트 |
 | [youth](https://github.com/zohijin-k/26-2-youth) | 취업지원패키지·범용 청년사업의 독립 백엔드 + 신청자·담당자 프런트 |

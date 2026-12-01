@@ -1,3 +1,4 @@
+import { storedReviewStatus } from './ocr-field-caution.ts'
 import { useEffect, useState } from 'react'
 import { fetchOfficerSummary, regenerateOfficerSummary, type DocStatus, type OfficerDocument, type OfficerSummary, type RoleKey } from '../../api.ts'
 import { VISIBLE_POINTS, evidenceTone, generatedAtLabel, groupedEvidence, orderedNotes, pointHighlight, pointTarget, rankedPoints, shortDocLabel, summaryTag, verdictBand } from './summary-model.ts'
@@ -8,6 +9,7 @@ interface Props {
   documents: OfficerDocument[]
   /** 저장된 AI 판정. 카드 맨 위 판정 띠의 색과 문구가 된다. */
   finalStatus: DocStatus | null
+  evidenceReviewRequired?: boolean
   /** 저장된 AI 권고 문구. 판정 배지 아래에 보인다. */
   recommendedAction: string
   /** 확인 포인트 클릭: 그 서류를 열고, field가 있으면 원본의 그 위치를 강조한다. */
@@ -23,7 +25,7 @@ interface Props {
  * 자세한 문장·서류별·심사표는 누르거나 펼칠 때만 보인다. 근거는 코드 대신 담당자 문구로 보인다.
  * 저장된 판정을 풀어 쓴 참고 문구이며, 판정 값과 담당자 판단은 바꾸지 않는다.
  */
-export default function AiSummaryCard({ applicationId, role, documents, finalStatus, recommendedAction, onJump }: Props) {
+export default function AiSummaryCard({ applicationId, role, documents, finalStatus, evidenceReviewRequired = false, recommendedAction, onJump }: Props) {
   const [summary, setSummary] = useState<OfficerSummary | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
@@ -60,8 +62,8 @@ export default function AiSummaryCard({ applicationId, role, documents, finalSta
     } finally { setBusy(false) }
   }
 
-  const band = verdictBand(finalStatus)
-  const action = recommendedAction ? <p className="ai-summary__action"><b>AI 권고</b>{recommendedAction}</p> : null
+  const band = verdictBand(storedReviewStatus(finalStatus, evidenceReviewRequired))
+  const action = evidenceReviewRequired ? <p className="ai-summary__action" role="note">과거 저장 판정의 일부 근거가 미확인입니다. 현재 판정의 확정 근거로 사용하지 말고 원본을 대조해 주세요.</p> : recommendedAction ? <p className="ai-summary__action"><b>AI 권고</b>{recommendedAction}</p> : null
 
   if (!summary) {
     return <section className="ai-summary" aria-label="AI 종합의견" aria-busy={busy}>

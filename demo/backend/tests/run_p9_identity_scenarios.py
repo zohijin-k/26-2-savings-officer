@@ -19,6 +19,7 @@ HTTP 경로(업로드 → 판정 → 제출 → 담당자 상세)를 그대로 �
 가짜 OCR 엔진이 실측 레이아웃의 가상 인물 '김전북 / 1999-01-01'을 돌려준다.
 DB·저장소는 임시 폴더로 격리하고 끝나면 지운다. 실제 개인정보는 쓰지 않는다.
 """
+from demo.backend.tests.security_support import document_delete_headers
 
 import base64
 import json
@@ -227,7 +228,7 @@ def test_nhis_dependent_reconciliation(client, tmp: Path) -> None:
     check("대조 완료 뒤 원판정 보존", [_stored_document(reverse_by_slot[key]).stage1_status for key in ("nhis_payment", "nhis_qualification")], ["PASS", "PASS"])
     deleted = client.delete(
         f"/api/applications/{reverse}/documents/{reverse_by_slot['nhis_qualification']['document_id']}"
-    )
+    , headers=document_delete_headers(reverse_by_slot['nhis_qualification']['document_id']))
     check("자격확인서 삭제", deleted.status_code, 200)
     remaining = client.get(f"/api/applications/{reverse}/documents").json()
     check_document_status('자격확인서 삭제 뒤 납부확인서 → 확인필요', remaining[0], 'NEEDS_REVIEW')

@@ -68,3 +68,7 @@ Wrong: select the first `__unassigned__` document by slot, or change FAIL into N
 An initial GET failure has no write result or memo draft to report. `reviewLoadError` supplies read-specific 401/403/404/network messages;
 `ReviewDraft.check` uses it only before a baseline exists. Save/readback conflicts still preserve drafts and require explicit reconciliation.
 Regression: `tests/officer-review-save.test.ts` initial 404/network/retry case and `handoff/verification/review_workflow.e2e.mjs` at the monorepo root.
+
+## Unverified historical OCR presentation
+
+Uploaded documents with missing, malformed, nonfinite or below-threshold OCR confidence are unverified, even when an older stored verdict says PASS. Show source caution and qualify only PASS for current display; keep independent FAIL unchanged. Consume the API evidence_review_required flag in overall/stage badges and replace the stored recommendation in the current-conclusion slot with original-review guidance. Never rewrite stored decisions or reuse uncertain readings as established facts. Generated authored forms are not OCR: the generic API reserves slot_key written with negative document_id, which must remain exempt from OCR-confidence warnings. Ordinary uploaded rows are positive IDs.

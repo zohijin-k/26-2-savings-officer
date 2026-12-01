@@ -14,6 +14,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from ..document_version import document_version
 from ..models import Document, get_session
 from .common import STORAGE
 
@@ -51,7 +52,7 @@ def _resolve(file_path: str) -> Path:
 
 
 @router.get("/{document_id}")
-def stream_document(document_id: int, request: Request = None) -> FileResponse:
+def stream_document(document_id: int, request: Request = None, version: str | None = None) -> FileResponse:
     """업로드 원본을 브라우저 안에서 그대로 연다.
 
     `review_payload.documents[].file_ref`가 가리키는 주소가 이것이다
@@ -70,6 +71,9 @@ def stream_document(document_id: int, request: Request = None) -> FileResponse:
         if authorized is not None and row.application_id != authorized:
             # 접근 검사의 거절과 같은 응답(없는 서류·남의 서류를 구별해 드러내지 않는다).
             raise HTTPException(403, "신청자 본인만 접근할 수 있습니다.", headers={"Cache-Control": "private, no-store"})
+        if version is not None and version != document_version(row):
+            raise HTTPException(404, "원본 서류가 변경되었습니다. 목록을 다시 확인해 주세요.",
+                                headers={"Cache-Control": "private, no-store"})
         file_path = row.file_path
         file_format = (row.file_format or "").lower()
 

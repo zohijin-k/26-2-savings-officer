@@ -234,7 +234,7 @@ def document_dict(d: Document) -> dict[str, Any]:
     from ..ocr.base import without_storage_paths
 
     # 11-28: 신청자에게 나가는 저장 값도 서버 저장 경로로 보이는 토막은 가린다(과거 행에 대한 방어, 값이 깨끗하면 그대로다).
-    return without_storage_paths(mask_data({
+    result = without_storage_paths(mask_data({
         "document_id": d.id,
         "slot_key": d.slot_key,
         "file_name": Path(d.file_path.replace("\\", "/")).name,
@@ -257,6 +257,11 @@ def document_dict(d: Document) -> dict[str, Any]:
         "page_index": d.page_index,
         "uploaded_at": d.uploaded_at.isoformat(timespec="seconds"),
     }))
+
+    from ..document_version import document_version
+    version = document_version(d)
+    result.update(document_version=version, file_url=f"/api/files/{d.id}?version={version}")
+    return result
 
 
 def document_fact(d: Document) -> dict[str, Any]:

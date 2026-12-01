@@ -1,4 +1,5 @@
 """Catchable failure and cancellation contracts on synthetic SQLite/storage."""
+from demo.backend.tests.security_support import document_delete_headers
 import asyncio
 from hashlib import sha256
 from pathlib import Path
@@ -67,7 +68,7 @@ def test_outer_commit_failure_restores_all_tables_reviews_and_originals(client, 
         raise OperationalError('private SQL', {}, error)
     event.listen(models.engine, 'commit', fail)
     try:
-        response = upload(client, aid) if action == 'upload' else client.delete(f'/api/applications/{aid}/documents/{did}')
+        response = upload(client, aid) if action == 'upload' else client.delete(f'/api/applications/{aid}/documents/{did}', headers=document_delete_headers(did))
     finally:
         event.remove(models.engine, 'commit', fail)
     assert response.status_code == 503
@@ -266,13 +267,13 @@ def test_delete_commit_failure_restores_original_before_writer_release(client, m
     event.listen(models.engine, 'commit', fail)
     try:
         with pytest.raises(RuntimeError, match='synthetic delete commit failure'):
-            client.delete(f'/api/applications/{aid}/documents/{did}')
+            client.delete(f'/api/applications/{aid}/documents/{did}', headers=document_delete_headers(did))
     finally:
         event.remove(models.engine, 'commit', fail)
     assert restored_while_reserved == [True]
     assert snapshot() == before
     assert original.read_bytes() == b'SYNTHETIC OLD ORIGINAL'
-    response = client.delete(f'/api/applications/{aid}/documents/{did}')
+    response = client.delete(f'/api/applications/{aid}/documents/{did}', headers=document_delete_headers(did))
     assert response.status_code == 200, response.text
     assert not original.exists()
     with models.get_session() as session:

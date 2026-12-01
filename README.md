@@ -1,8 +1,10 @@
 # 두배적금 담당자·공용 백엔드
 
+> `main`: 최종 동기화된 최신 검증 앱 소스. [`history`](https://github.com/zohijin-k/26-2-savings-officer/tree/history): 최종 동기화 전 코드·폴더·README 원형. 별도 검증한 비공개 Git bundle은 미병합 실험·기술 검증 이력 복원용이며, 기존 PR은 개발·검토·병합 및 기각 기록입니다. [공통 보존·복원 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/26-branch-history-preservation.md). 공식 전체 소스는 [capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다.
+
 > **검증된 최신 코드 스냅샷 (2026-12-02).** 공식 개발·전체 설치·인수인계 기준은 [26-2-capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다. 이 저장소는 `apps/savings-officer`의 코드와 기존 분리 개발 이력을 함께 보존합니다. 출처 commit: [`a3e3ead33d8e`](https://github.com/zohijin-k/26-2-capstone/tree/a3e3ead33d8e53eb216928015c21b3e57f56dd23/apps/savings-officer).
 >
-> 최초 동기화(2026-12-01) 전 main `d539e1523ec08b4fd19dfb7e03396a1ef78d2c96`은 [`preserve/pre-final-sync-20261201`](https://github.com/zohijin-k/26-2-savings-officer/tree/preserve/pre-final-sync-20261201)에 보존했습니다. 기존 태그·PR·기여 이력은 유지합니다. 소스 비교·정규화 해시는 [MONOREPO_SNAPSHOT.json](MONOREPO_SNAPSHOT.json)에 있습니다.
+> 최초 동기화(2026-12-01) 전 main `d539e1523ec08b4fd19dfb7e03396a1ef78d2c96`은 [`history`](https://github.com/zohijin-k/26-2-savings-officer/tree/history)에 보존했습니다. 기존 태그·PR·기여 이력은 유지합니다. 소스 비교·정규화 해시는 [MONOREPO_SNAPSHOT.json](MONOREPO_SNAPSHOT.json)에 있습니다.
 >
 > 아래 앱별 설치 명령은 이 저장소에서도 실행할 수 있습니다. 전체 시스템용 루트 `scripts/`·`handoff/`·공통 OCR 교차 검사는 capstone 한 번 clone으로 제공합니다. 모델은 `python -m engine_v2.tools.fetch_own_models`로 준비하고 고정 SHA를 확인합니다. R6/R9 원본을 새로 포함하지 않으며 템플릿·로고는 합성 대체본입니다. 과거 공개 이력·#44의 권리 검토와 `DELIVERY_PENDING`은 계속 유지합니다.
 
@@ -116,7 +118,7 @@ git rev-parse HEAD
 git ls-remote origin refs/heads/main
 ```
 
-[전체 release-manifest](https://github.com/zohijin-k/26-2-capstone/blob/preserve/capstone-pre-monorepo-20261130/README.md#release-manifest)는 네 코드 기준 SHA와 검증 범위를 연결합니다. 전체 내부 `release-manifest.final.json`과 증거·소스 아카이브는 비공개로 보존하며 공개 링크를 만들지 않습니다.
+[전체 release-manifest](https://github.com/zohijin-k/26-2-capstone/blob/82c774d9d3e7678ccb5a648cc6d107bdcd3c6658/README.md#release-manifest)는 네 코드 기준 SHA와 검증 범위를 연결합니다. 전체 내부 `release-manifest.final.json`과 증거·소스 아카이브는 비공개로 보존하며 공개 링크를 만들지 않습니다.
 ## 개인정보·권리·검증 한계
 
 시험에는 합성 정보와 임시 DB·저장소만 사용합니다. 실서류·주민번호·OCR 원문·환경변수·쿠키·DB·업로드·모델·비공개 증거와 소스 스냅샷을 Git/PR에 올리지 않습니다. 마스킹이 원본 파일을 익명화한다는 뜻은 아닙니다. 실제 외부 OCR/LLM 호출과 실서류 정확도·신뢰도 보정, 최종 SHA 전체 브라우저 흐름, 다중 worker 세션·잠금은 이번 문서 검증으로 승인하지 않습니다.

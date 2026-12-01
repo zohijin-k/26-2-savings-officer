@@ -175,6 +175,7 @@ export interface ReviewDetailData {
   region: string
   town: string
   ai: {
+    evidence_review_required?: boolean
     final_status: DocStatus | null
     recommended_action: string
     reasons: ApplicationReason[]

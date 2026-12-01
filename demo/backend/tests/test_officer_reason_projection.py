@@ -251,7 +251,7 @@ def test_officer_api_summary_matches_document_reason(client, monkeypatch):  # no
     assert resident_doc["finding_views"][0]["message"] == SCAN_COMPLETENESS_DOC_MESSAGE  # 저장 문장 보존
     assert resident_doc["finding_views"][0]["explanation"] == SCAN_COMPLETENESS_EXPLANATION
     # 원본 파일 연결은 그대로다.
-    assert resident_doc["file_url"] == f"/api/files/{did}"
+    assert resident_doc["file_url"] == f"/api/files/{did}?version={resident_doc['document_version']}"
 
     summary = client.get(f"/api/officer/applications/{application.id}/summary").json()
     text = json.dumps(summary, ensure_ascii=False)

@@ -4,6 +4,7 @@ Routes are enumerated from the running app, so an applicant or officer route
 added later is checked without editing this file. See
 `.trellis/spec/backend/access-control.md`.
 """
+from demo.backend.tests.security_support import document_delete_headers
 import re
 
 import pytest
@@ -147,7 +148,7 @@ def test_originals_open_for_owner_and_logged_in_officer_only(security):
     assert officer.get(f"/api/applications/{identifier}").status_code == 403
     assert officer.get(f"/api/applications/{identifier}/documents").status_code == 403
     assert officer.patch(f"/api/applications/{identifier}", json={"form1": {}}).status_code == 403
-    assert officer.delete(f"/api/applications/{identifier}/documents/{document_id}").status_code == 403
+    assert officer.delete(f"/api/applications/{identifier}/documents/{document_id}", headers=document_delete_headers(document_id)).status_code == 403
 
 
 def test_tokenless_application_unknown_numbers_and_integer_aliases_stay_closed(security):

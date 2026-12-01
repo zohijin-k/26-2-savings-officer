@@ -4,6 +4,7 @@ This bounded model checks ownership, latest evidence, recovery and CAS together.
 Concurrent cancellation/process-kill interleavings remain in their dedicated
 ocr_gate/ocr_isolation/upload_journal suites, rather than being simulated here.
 """
+from demo.backend.tests.security_support import document_delete_headers
 import hashlib
 from pathlib import Path
 import random
@@ -67,7 +68,7 @@ def test_generated_requests_preserve_evidence_and_review_model(client, monkeypat
                 with models.get_session() as session:
                     row = session.exec(select(models.Document).where(models.Document.application_id == aid)).first()
                 if row:
-                    assert client.delete(f"/api/applications/{aid}/documents/{row.id}").status_code == 200, history
+                    assert client.delete(f"/api/applications/{aid}/documents/{row.id}", headers=document_delete_headers(row.id)).status_code == 200, history
                     expected[aid] = None
             elif operation == "recover":
                 upload_journal.recover(common.STORAGE)

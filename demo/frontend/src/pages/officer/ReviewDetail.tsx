@@ -152,7 +152,7 @@ export default function ReviewDetail({ role, applicationId, documentId, slotKey,
           <section className="panel verdict" aria-labelledby="panel-verdict">
             <div className="panel__head"><h2 id="panel-verdict"><span className="panel__step">1</span>최종 판정</h2></div>
             <AiSummaryCard key={applicationId} applicationId={applicationId} role={role}
-              documents={detail.documents} finalStatus={detail.ai.final_status}
+              documents={detail.documents} finalStatus={detail.ai.final_status} evidenceReviewRequired={detail.ai.evidence_review_required}
               recommendedAction={detail.ai.recommended_action} onJump={jumpToOriginal} />
             <div className="verdict__box verdict__box--officer">
               <span className="verdict__tag">담당자 판단</span>

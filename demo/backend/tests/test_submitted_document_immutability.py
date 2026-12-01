@@ -1,4 +1,5 @@
 """Synthetic-only regression for the applicant's submitted document boundary."""
+from demo.backend.tests.security_support import document_delete_headers
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import wraps
@@ -57,7 +58,7 @@ def snapshot():
 
 def mutate(client, aid, did, action, *, content=None):
     if action == "delete":
-        return client.delete(f"/api/applications/{aid}/documents/{did}")
+        return client.delete(f"/api/applications/{aid}/documents/{did}", headers=document_delete_headers(did))
     return client.post(f"/api/applications/{aid}/documents",
                        data={"slot_key": "resident_abstract"},
                        files={"file": ("FAKE-original.pdf", content or pdf("SYNTHETIC REPLACEMENT"), "application/pdf")})
@@ -381,10 +382,10 @@ def test_draft_cannot_delete_other_applications_document(client, monkeypatch):
         other_did = other_document.id
         other_aid = other.id
     before = snapshot()
-    response = client.delete(f"/api/applications/{aid}/documents/{other_did}")
+    response = client.delete(f"/api/applications/{aid}/documents/{other_did}", headers=document_delete_headers(other_did))
     assert response.status_code == 404
     assert snapshot() == before
-    assert client.delete(f"/api/applications/{other_aid}/documents/{other_did}").status_code == 403
+    assert client.delete(f"/api/applications/{other_aid}/documents/{other_did}", headers=document_delete_headers(other_did)).status_code == 403
     assert snapshot() == before
 
 

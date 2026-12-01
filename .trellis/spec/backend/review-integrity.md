@@ -34,3 +34,32 @@ Reference: https://www.sqlite.org/lang_conflict.html and https://www.sqlite.org/
 Legacy P4/P6 scenario writes must send the exact revision from an authorized officer GET as `expected_revision`; bulk writes need `expected_revisions` keyed by every selected application ID. Assert successful status before reading response labels. Never hardcode a token or retry a stale decision. Preserve 428 (missing), 422 (invalid/boolean) and 409 (stale) with complete persisted Review/Application invariance. Source download scans remain strict; prose comments must not introduce forbidden source tokens.
 
 P16 must distinguish an observed issue-date field from receipt/interview event aliases: missing required issue labels remain NEEDS_REVIEW. Keep separate explicit-issue positive controls. P18 uncertain OCR dates produce LOW_OCR_CONFIDENCE review without fabricated definite date-bound violation codes; at the confidence threshold real bound violations still FAIL. Do not change runtime policies to satisfy obsolete scenarios.
+
+
+## IU-01 conditional document identity (2026-12-02)
+
+SQLite document IDs can be reused after deleting the greatest row. Every applicant
+document projection now returns opaque `document_version` (64 lowercase SHA256
+hex over immutable row ID/application/path/uploaded timestamp identity), and a
+`file_url` with `?version=<token>`. Append identity fields after content masking;
+a random hash is protocol data and must not be rewritten as a personal number.
+The token reveals no stored path and is not an ownership credential.
+
+DELETE `/api/applications/{id}/documents/{document_id}` requires exactly quoted
+`If-Match: "<document_version>"`. Missing token is 428; stale/malformed/wildcard/weak
+token is 412 with fixed refresh guidance. Existing ownership denial403, draft
+conflict409 and document-membership404 checks take precedence. Validate the token
+inside the existing application/SQLite write transaction before any journal or
+filesystem change; preserve rollback, original bytes and immutable submissions.
+No migration/backfill or stored verdict rewrite. A current explicit confirmation
+can delete only its observed original version, even when a new upload reuses both
+ID and basename.
+
+GET `/api/files/{id}?version=<token>` validates optional version after owner
+recheck and returns404 on mismatch; authorized unversioned URLs remain compatible.
+Modern applicant views use versioned URLs so a stale original cannot alias a new
+version. `tests/test_document_version.py` is critical CI: reused-ID/same-name
+replacement, no-side-effect stale/missing rejection, active-transaction validation,
+owner/status precedence, current delete and stale/current original reads. Existing
+legitimate-delete tests send explicit current headers via test helper; missing and
+stale tests send their actual headers, never a globally modified client fixture.

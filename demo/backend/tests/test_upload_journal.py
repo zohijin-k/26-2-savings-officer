@@ -379,7 +379,8 @@ _KILLED_DELETE = (
     "        if '.deleting-' in self.name or self.name.endswith('.pending-delete'): os._exit(9)\n"
     "        return unlink(self, *args, **kwargs)\n"
     "    Path.unlink = die_instead_of_unlinking\n"
-    "documents.delete_document(int(sys.argv[3]), int(sys.argv[4]))\n")
+    "from demo.backend.tests.security_support import document_delete_request\n"
+    "documents.delete_document(int(sys.argv[3]), int(sys.argv[4]), request=document_delete_request(int(sys.argv[4])))\n")
 
 
 @pytest.mark.parametrize("moment, outcome", [("before-commit", "deletion_rolled_back_file_restored"),

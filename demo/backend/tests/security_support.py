@@ -39,3 +39,23 @@ def claim_synthetic_application(client: Any, application_id: int) -> None:
         session.add(application)
         session.commit()
     client.cookies.set(f'applicant_access_{application_id}', token, path='/api')
+
+
+def document_delete_headers(document_id: int) -> dict[str, str]:
+    """Explicit current-version precondition for tests intending a real delete.
+
+    This is never installed on the client fixture. Missing/stale-header tests
+    must send their own request unchanged.
+    """
+    from demo.backend import models
+    from demo.backend.document_version import document_version
+    with models.get_session() as session:
+        row = session.get(models.Document, document_id)
+        token = document_version(row) if row is not None else 'missing'
+    return {'If-Match': '"' + token + '"'}
+
+
+def document_delete_request(document_id: int):
+    from starlette.requests import Request
+    headers = document_delete_headers(document_id)
+    return Request({'type': 'http', 'headers': [(b'if-match', headers['If-Match'].encode())]})

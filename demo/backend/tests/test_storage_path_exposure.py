@@ -54,7 +54,7 @@ def test_officer_document_view_never_carries_a_storage_path_from_any_stored_key(
     assert _leaks(view) == []
     assert view["extracted"]["판독실패"] == "파일을 열 수 없습니다." and view["extracted"]["성명"] == "가상인"
     assert STORAGE_PATH_MARK in view["ocr_fallback_reason"] and view["ocr_fallback_reason"].startswith("LOCALOCR_EXCEPTION")
-    assert view["file_name"] == "FAKE.pdf" and view["file_url"] == "/api/files/7"
+    assert view["file_name"] == "FAKE.pdf" and view["file_url"] == f"/api/files/7?version={view['document_version']}"
     assert repr((row.ocr_json, row.findings_json)) == before          # 저장된 행은 고치지 않는다
 
 

@@ -87,3 +87,31 @@ The grounded new code `INSURANCE_WORKPLACE_NAME_INCONSISTENT` has a Korean label
 Validation/error matrix: unresolved conflict -> count uncertain; ordinary fresh list -> qualified name count; absent historical marker -> old behavior; unknown marker -> omit numeric count. Good/base/bad: a two-spelling list under one number requests review / ordinary fresh names are qualified / declaring two actual businesses from two spellings is forbidden.
 
 Required tests: new `test_insurance_workplace_summary.py` verifies count suppression/qualification, markerless compatibility, unknown markers, grounding/original jump, cache version/hash changes and mocked transport privacy including proof digest and serialized rows. Existing summary expectations stay unchanged. Wrong: send a proof envelope or infer actual-business identity from names. Correct: send only the fixed nonidentifying count/review facts and grounded finding.
+
+## Historical eligibility without a score item (2026-12-01)
+
+An unverified eligibility source still requires original review when an old score
+snapshot has no linked score item. `summary_payload.ai.evidence_review_required`
+records either eligibility or score uncertainty. The rule fallback must not call
+such a saved PASS "all documents qualified". Its unknown eligibility check point
+uses a grounded original-review evidence label rather than "eligibility failed".
+Keep the recorded verdict, raw sources, scores and officer decision unchanged.
+The added payload field and `SUMMARY_VERSION=6` invalidate old summary caches.
+Regression: `tests/test_service_audit_summary.py` covers the missing score item,
+unknown-vs-failed wording, evidence grounding, input immutability and trusted PASS.
+
+Retain the detail API's authoritative `ai.evidence_review_required` with OR when
+building the summary flag and qualified status labels. An incoming historical
+household-link warning can flag uncertain evidence on a different application,
+while the receiver's own eligibility and score items have no uncertainty marker.
+It must not become an all-qualified summary. Regression also preserves an
+independent stored FAIL and input snapshots; no Review row is rewritten.
+
+Application numbers are forbidden in embedded explanatory strings as well as
+structured fields. The scrubber replaces the known current application number
+literally (including historical custom formats), and generated DS/JP-YYYY serial
+identifiers in related-application warnings with `(신청번호)`. Retain household
+history/original-review meaning, independent FAIL and ordinary dates/amounts. The
+officer API, original warning/history and stored rows keep their identifiers;
+only summary/provider projection is minimized. No external call is needed for
+regression: inspect `summary_payload` and `build_messages` before provider use.

@@ -143,3 +143,11 @@ def test_row_evidence_is_recomputed_for_requested_years(years, status):
             "coverage_years": 5, "recent_five_years_covered": True,
             "rows": [{"acquired": "2010-01-01", "lost": "2020-01-01"}]}
     assert checked(data, years=years).status == status
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

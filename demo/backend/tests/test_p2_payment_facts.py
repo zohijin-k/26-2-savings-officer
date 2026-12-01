@@ -32,7 +32,7 @@ def payment_fact(*, damaged=False, wrong_identity=False, high=False):
     verdict = check_document(requirement, ocr, identity=Identity(identity_name, date(1990, 1, 1)))
     return {"doc_type": str(DocType.NHIS_PAYMENT), "fields": ocr.fields, "status": verdict.status,
             "confidence": ocr.confidence, "image_quality": ocr.image_quality,
-            "issue_date": ocr.issue_date, "file_format": "pdf"}, requirement
+            "issue_date": ocr.issue_date, "file_format": "pdf", "ocr_tier": "fixture"}, requirement
 
 
 @pytest.mark.parametrize("problem", ["arithmetic", "identity"])

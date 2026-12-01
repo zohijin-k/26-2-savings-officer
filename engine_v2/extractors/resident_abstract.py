@@ -51,6 +51,10 @@ RRN = re.compile(r"(?<!\d)(\d{6})\s*(?:-\s*|(?=[0-9](?:\s*[\d*]){6}(?![\d*])))([
 DOC_NO = re.compile(r"\d{4}-\d{4}-\d{4}-\d{4,5}")
 PAGE_NO = re.compile(r"^\s*(\d{1,2})\s*/\s*(\d{1,2})\s*$")
 ISSUER = re.compile(r"(시장|군수|구청장)")
+# Explicit labels already used by the PDF reader. This recovery does not use
+# unlabeled body dates, which can be birth, occurrence or reporting dates.
+ISSUE_LABEL = re.compile(r"^(?:발급일자?|발행일자?|발급년월일|교부일자)[:：]?")
+LABELED_DATE = re.compile(r"([0-9]{4})[./-]([0-9]{1,2})[./-]([0-9]{1,2})[.]?")
 
 # --- 영역 (페이지 대비 %) — 실측값. 양식이 바뀌면 여기만 고친다 ------------
 HEADER_MAX_Y = 16.0
@@ -260,6 +264,19 @@ def _parse_header(lines: list[list[Word]]) -> dict:
                     except ValueError:
                         pass
     out["title"] = squash(" ".join(title_parts))
+    if out["issue"] is None and "주민등록표" in out["title"] and "초본" in out["title"]:
+        # One complete, observed label/value line only. Count damaged and
+        # conflicting labeled lines too, rather than selecting a valid subset.
+        labeled = [(line, ISSUE_LABEL.match(squash(line_text(line)))) for line in lines]
+        labeled = [(line, match) for line, match in labeled if match]
+        if len(labeled) == 1:
+            line, label = labeled[0]
+            value = squash(line_text(line))[label.end():]
+            match = LABELED_DATE.fullmatch(value) or KOR_DATE.fullmatch(value)
+            if match and all(w.conf >= .85 for w in line):
+                out["issue"] = _to_date(match)
+                if out["issue"] is not None:
+                    out["issue_words"] = line
     return out
 
 

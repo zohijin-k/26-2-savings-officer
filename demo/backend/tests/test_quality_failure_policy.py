@@ -53,7 +53,8 @@ def test_only_quality_leaves_review_only_vocabulary():
         assert code in REVIEW_ONLY_CODES
     result = check_document(plain_req(), OcrResult(DocType.FARM_BIZ_CERT, .1, image_quality=.9))
     assert result.status == "NEEDS_REVIEW"
-    assert result.codes == ["LOW_OCR_CONFIDENCE"]
+    # Missing reader coverage contributes review without weakening quality/FAIL.
+    assert result.codes == ["LOW_OCR_CONFIDENCE", "MANUAL_EVIDENCE_REVIEW"]
     assert all(f.severity == "NEEDS_REVIEW" for f in result.findings)
 
 
@@ -160,3 +161,11 @@ def test_direct_text_layer_adapter_never_uses_synthetic_raster_dpi():
     from engine_v2.pipeline.preprocess import PageImage, PageSource
     page = PageImage(0, PageSource.TEXT_LAYER, (595,842), pixel_size=(595,842), dpi=72)
     assert _quality([page]) == 1
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

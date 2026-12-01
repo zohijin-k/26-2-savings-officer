@@ -245,3 +245,11 @@ def test_cached_legacy_payment_failed_checks_override_old_pass_without_deleting_
     assert row.stage1_status == "PASS"
     assert row.ocr_json["confidence"] == .95
     assert row.ocr_json["fields"]["판독검증실패"] == failed_check
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

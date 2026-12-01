@@ -17,7 +17,7 @@ Run topology (development):
 
 ```bash
 python -m uvicorn demo.backend.main:app --env-file .env --reload --port 8000   # this repository root
-npm run dev                                               # ../26-2-savings-applicant/demo/frontend → 5173
+npm run dev                                               # ../savings-applicant/demo/frontend → 5173
 npm run dev -- --port 5174                                # demo/frontend of this repository
 ```
 

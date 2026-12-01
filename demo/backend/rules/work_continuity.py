@@ -102,6 +102,9 @@ def _name_only_review(doc, fields) -> bool:
 
 
 def _trust_issue(doc, fields, identity: Identity | None, end: date) -> str | None:
+    from .ocr_trust import unverified_ocr, unverified_document
+    if unverified_ocr(1.0, doc.get("fallback_reason")) or ("file_format" in doc and unverified_document(doc)):
+        return "WORK_SOURCE_CONFIDENCE_UNCONFIRMED"
     if identity is None:
         return "WORK_IDENTITY_UNCONFIRMED"
     if not isinstance(fields.get("성명"),str) or norm_name(fields.get("성명")) != identity.name:

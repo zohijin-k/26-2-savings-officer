@@ -101,4 +101,4 @@ does not claim complete actor attribution or distributed audit completeness.
 Only the same SQLite file and these revision-participating paths are protected.
 Different databases, mixed old servers, replication, distributed transactions,
 production restore, real SSO/jurisdiction RBAC and real-device/screen-reader validation
-require later work. PRODUCTION_NOT_READY remains.
+require later work. Production authentication, organization-level auditing, retention and deployment remain unverified.

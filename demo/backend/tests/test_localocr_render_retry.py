@@ -112,3 +112,11 @@ def test_cover_image_counts_tiles_and_ignores_encryption(tmp_path):
     assert page_has_cover_image(tmp_path / 'tiles.pdf')
     document.save(tmp_path / 'locked.pdf', encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw='x', owner_pw='y')
     assert not page_has_cover_image(tmp_path / 'locked.pdf')
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

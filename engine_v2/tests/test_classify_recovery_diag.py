@@ -6,6 +6,7 @@ import pytest
 
 from engine_v2.tools import classify_recovery_diag as tool
 
+
 SENTINEL = 'secret'
 PAYMENT_TITLE = ('건강보험료', '납부확인서')
 INSURANCE_TITLE = ('4대', '사회보험', '확인용', '가입자', '가입내역', '확인서')
@@ -414,7 +415,12 @@ def _consent_pdf(path, *, mark=None, raster_dpi=None, shift_pt=0):
     return path
 
 
-def test_consent_stage_reproduces_production_and_flags_print_differences(tmp_path):
+def test_consent_stage_reproduces_production_and_flags_print_differences(tmp_path, monkeypatch):
+    from demo.backend.forms import coords
+    from .synthetic_form_templates import consent_template
+    load = coords.load
+    spec = consent_template(tmp_path / "authored-consent.pdf", load("서식5"))
+    monkeypatch.setattr(coords, "load", lambda name: spec if name == "서식5" else load(name))
     from demo.backend.ocr.admin_consent_scan import inspect_admin_consent_scan
     vector = _consent_pdf(tmp_path / 'vector.pdf', mark='agree.동의함')
     stage = tool.consent_stage(vector)

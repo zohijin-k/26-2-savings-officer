@@ -44,3 +44,11 @@ def test_incomplete_main_form_remains_review(client,tmp_path):
     data,stored=upload(client,new_app(client),mixed_pdf(tmp_path,damage=True),"work_proof")
     assert_upload_status(data, "NEEDS_REVIEW")
     assert stored["fields"]["양식판독상태"]=="불완전"
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

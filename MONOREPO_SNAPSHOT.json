@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "official_development_repository": "https://github.com/zohijin-k/26-2-capstone",
+  "source_commit": "3e1e5f8144bc2f8443dd57d0824a42c9e7b4b088",
+  "source_path": "apps/savings-officer",
+  "source_git_tree": "489c0b4924fc9c44ecf6bc8b9448e03dfc1f87ed",
+  "source_full_tree_sha256": "c260f82f54c0726e36660dce67df00060df43978d21aca3fc93b9df8537214d6",
+  "normalized_tree_sha256": "c8b7feea153e7c6bbd2193e077e61bf0a6a57a9045b318a6a278a9f9bc89e000",
+  "normalization": "Exclude only root README.md for standalone navigation adaptation; all other tracked source files, modes and bytes must agree. Additional snapshot metadata and applicant CI are declared separately.",
+  "compatibility_differences": {
+    "modified": [
+      "README.md"
+    ],
+    "added": [
+      "MONOREPO_SNAPSHOT.json"
+    ],
+    "reason": "Standalone navigation/provenance and applicant-only CI; no executable application code differences."
+  },
+  "pre_sync_main": "d539e1523ec08b4fd19dfb7e03396a1ef78d2c96",
+  "preserve_branch": "preserve/pre-final-sync-20261201",
+  "deployment_performed": false,
+  "rights_status": "RIGHTS_REVIEW_PENDING",
+  "delivery_status": "DELIVERY_PENDING"
+}

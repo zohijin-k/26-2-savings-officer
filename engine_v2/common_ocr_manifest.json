@@ -1,7 +1,7 @@
 {
  "files": {
-  "demo/backend/ocr/__init__.py": "2c822e331d5406ec597fd9fdb4e9099eaee042e087b44bda17f7a0c02c2904e5",
-  "demo/backend/ocr/base.py": "3ac964c94af7747fd23f8c708a484b5d648e3ab486bab8592076b1c1124d91fb",
+  "demo/backend/ocr/__init__.py": "106a6942b07a46d41f05e52d5faef2e52f7af32016b0e21e281b77430dbbf815",
+  "demo/backend/ocr/base.py": "25c391e91717e97d3e87b1ccbc09f5d507637a777611a80dc6b60a8429711233",
   "demo/backend/ocr/file_evidence.py": "c3e4d163b3945c2da7d02b4d4a0c4363595d15e43d2b8a2b0e1224f71ee42eac",
   "demo/backend/ocr/fixture.py": "45ad43cf9f7ac09acf1c7a4cd3d0d3c6e4de41b625db81c740be24013953ada6",
   "demo/backend/ocr/jbai.py": "4fbd0760d3756b4ece88830bf8794e9a417996f79563dc8b632ed5d1586d61ae",
@@ -10,7 +10,7 @@
   "demo/backend/ocr_worker.py": "2a00533766fe37e9289ba58f3d151e711084b7c21d689c18e998b04b22c0bb31",
   "demo/backend/upload_journal.py": "3fc5f6787ab18f31ee6783b51718c66bda1b233f7130cb78a87ff2575a9026db",
   "engine_v2/extractors/address_dates.py": "1862c246f3a6399f76d9ea4f738ac92efff9d099cff67b484a0a8fbf66921f23",
-  "engine_v2/extractors/resident_abstract.py": "ec31a279e0d8e0855159d7466739a40b9613eb917e5a5f72f5e39c83fbee21cc",
+  "engine_v2/extractors/resident_abstract.py": "8baebc4a09d566b1c06e81b77c58441bd1c3ff376bccb88fe7fe642a324d5268",
   "engine_v2/pipeline/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "engine_v2/pipeline/field_safety.py": "489a6acde66fb57f26f95771cdb5792939af82f18b03d284b03ae04f56a7ae6e",
   "engine_v2/pipeline/jbai_ocr.py": "d717b6b1bdaa2d6e4fbfa91c2fc41718dfa908b3324406470bcfd4148fabec43",
@@ -23,6 +23,7 @@
   "engine_v2/pipeline/preprocess.py": "b86e7796773bd8f3c2bd015101da9a54d5eacf254df62aef9e2f3be3bbf27773",
   "engine_v2/pipeline/privacy.py": "cd0c3644de42759639d83922422f2c7c879d74696a34648c6370abd7dbfa8da8",
   "engine_v2/pipeline/resident_title.py": "48e606ee5a11f740bece7af908e4168a66d9b7fc0990e9a6c9730fedd51adcbe",
+  "engine_v2/pipeline/text_layer_trust.py": "97054721d436eb043a67885111d65ca37d7c92f6ac34fb9e40d0efe3ee8bc12c",
   "engine_v2/tools/common_ocr_parity.py": "465216e5994be3f238d1c9dcef7209dfeea95950b1031e4a8829320b8d8f8660",
   "engine_v2/tools/fetch_own_models.py": "9400665a8521325a97da4f63ea130b2167828455349b7854ec2747eb74c9e748"
  },
@@ -59,13 +60,14 @@
     "_engine_name": "1dabb0eed5535e9be5cace353e03262e3471a98095c4d44bd4da8c9d65c56d76",
     "_entry_bbox": "f05068ba0f9f94192074dcfe7d3e39a0973d6bfe2bc5e56b9bb24aa188e7f650",
     "_from_business_proof": "de468c3348fc7addeb9ea6090ce8c3207b3c699989ba1c6dea63fe19a7f2bc81",
-    "_from_job_doc": "417ae3dfd024669d62fcec65c231281203dd60303b3567cc4cc40a1f77bd53a8",
+    "_from_job_doc": "5ead8463ab9335056eead7e7d19c7ddbf9e5e106d2e8e3aa73e1141c7d3bc957",
     "_from_resident": "729c936d52376fbd9b2f30943e8cd174d76991da3f17016a257f01978c83c2e6",
     "_generic": "60a73ef23d65724c6137661dc07c2e8e5134d66d4dc10374e3042cf6c57ada78",
     "_history_end_label": "076167eafaaceef4ab747133c468d2873f5a62a579824586fa4cbd97c94c6148",
-    "_identity_source_confidence": "7cef2b2e158e9b64c3277282e06b3a313d3743adfe42ffe4daac6df24cb5ad05",
+    "_identity_source_confidence": "137f96a0a6f1905de61d7e229f0a8809ae26ac62684b0f708417230297e83eba",
     "_import_v2": "8d4d61158385b31069c66d765b49ac7110028b40992122db0abab2e7050f639b",
     "_job_extractor": "5f283ae9b67751ef7c8bdb2f779d5025247c387e784ffabfa804c4917b14f0a7",
+    "_job_page_markers": "ce10dc581705e2a89011b8ef5f6e230125dc1939215f25b010ad9e6c2cf529fb",
     "_join_page_marks": "248608f5a693f00fba2032eeab44d7d5847c407939211717b51e0cff2f12e1d0",
     "_logger": "2bea9f78abec92f7ee5a2e80bc590a03795996cb59713bae8f7f7362d3791dd5",
     "_merge_image_heuristics": "5e9896ab73aba39a2f7113175e5e7acf17b4b13ab0c986d8a5b30e5faacca16f",
@@ -134,7 +136,7 @@
     "extract_payment_amount": "111deb12622372b089966826b56d7ae1e96ecb079faea144102ab388528d8181",
     "extract_premium": "9934516fc8264cb986dda5a29753f2d4e75af670a14e73b45c028764e11fa9d5",
     "extract_transfer_in": "ac5d9d8fd6cb8f4c75b8ae1547c7c4ffd1dc1b552306d4b50258e226ab47e1aa",
-    "has_address_history": "a048bcea57cd3dd64c08ad39a1a9794d8cba6b6382cba652ca1c85058f331a78",
+    "has_address_history": "81eecd9ae001693a682ed1b08702e5f68994694a596d3eb71d221d8eff752418",
     "split_pdf_pages": "7330662a27b25f71abfb152cd7cffe43a5b6f691708846a033a728c0d07a64ad"
    },
    "excluded": [
@@ -151,7 +153,7 @@
     "CODE_RESIDENT_ABSTRACT_MANUAL_REVIEW": "54e7a18c01cad8e61571158b2c73e97e9512b94131542f721e1f335f163116fc",
     "RESIDENT_ABSTRACT_AUTO_PASS_HOLD": "1f666e4219c3746f77d7bde660ab8bcffe85128f3a1d0f1eae96b2419a87b9e1",
     "RESIDENT_ABSTRACT_HOLD_DETAIL": "c20fffeef5754b61b1f3653babd7dfc71ba0ee1577c31fdb008d519c54408106",
-    "RESIDENT_HISTORY_REASON_LEGEND": "e193d48bda2ffd9c8271eace72730f87d23d4703550068008fa62b26416aae63",
+    "RESIDENT_HISTORY_REASON_LEGEND": "32ec2d8299549ac663effa5720d97b811ecf278f1632942fbec518e751ab2487",
     "_check_resident_pages": "3628ab55e9379ba4767f2d53bd5cb649903f7ea6cf57f640fbefeba475851b4a",
     "_repeats_from_shared_image": "4de8c54a10df555f01002a79b570cacb576919a7447d3bfe863497abd049e41b",
     "_resident_abstract_hold": "b771fa43604580bb9a3b60e15f7eac8b777e44f52405d9e08568dea4d34c833f"

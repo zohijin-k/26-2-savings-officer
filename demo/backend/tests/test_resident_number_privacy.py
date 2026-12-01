@@ -118,3 +118,11 @@ def test_officer_response_masks_legacy_review_payload_and_score(client, monkeypa
     response = client.get(f"/api/officer/applications/{aid}")
     assert response.status_code == 200
     assert SUFFIX not in response.text
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

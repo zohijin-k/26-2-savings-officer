@@ -161,3 +161,19 @@ test('bulk transport rejects duplicate, extra and missing application tokens', (
   assert.throws(() => requireReviewRevisions([1], {1: 1, 2: 1}))
   assert.throws(() => requireReviewRevisions([1, 2], {1: 1}))
 })
+
+test('initial 404 and connection failures report a read failure without a write or memo claim', async () => {
+  const s = setup()
+  for (const error of [new HttpError(404, 'private database path'), new TypeError('private transport')]) {
+    s.load = async () => { throw error }
+    await s.editor.check()
+    assert.match(s.editor.state.loadError, /신청서/)
+    assert.doesNotMatch(s.editor.state.loadError, /저장|메모|private/)
+    assert.equal(s.editor.protected, false)
+    assert.equal(s.writes, 0)
+  }
+  s.load = async () => row()
+  await s.editor.check()
+  assert.equal(s.editor.state.loadError, '')
+  assert.equal(s.editor.state.data?.revision, 1)
+})

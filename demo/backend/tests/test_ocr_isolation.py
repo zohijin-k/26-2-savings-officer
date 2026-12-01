@@ -60,8 +60,10 @@ def _until(predicate, seconds=15):
 
 
 async def _reading(seconds=15):
+    # The outer gate can be active while journal fsync/setup still precedes
+    # dispatch. Cancellation tests require a job assigned to the worker.
     deadline = time.monotonic() + seconds
-    while not ocr_gate.status()["reading"]:
+    while ocr_gate.status()["worker"] != "reading":
         assert time.monotonic() < deadline, "the read did not start in time"
         await asyncio.sleep(.01)
 

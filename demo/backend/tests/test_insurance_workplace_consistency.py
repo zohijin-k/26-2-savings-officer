@@ -104,3 +104,10 @@ def test_K_low_quality_review_is_preserved_alongside_name_review():
     assert result.status == "NEEDS_REVIEW"
     assert {contract.CODE, "LOW_IMAGE_QUALITY"} <= set(result.codes)
     assert all(f.severity == "NEEDS_REVIEW" for f in result.findings)
+
+
+# Isolate the original structure/workplace predicate from the independent D10-b hold.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

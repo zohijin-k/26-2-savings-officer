@@ -43,6 +43,7 @@ def _find_confusion_group(doc_type: str) -> set[str] | None:
 
 def check_single_document(doc: Document, spec) -> list[Finding]:
     findings: list[Finding] = []
+    date_confidence = doc.ocr_confidence if doc.date_confidence is None else doc.date_confidence
 
     if doc.is_encrypted_or_corrupted:
         findings.append(Finding(ReasonCode.UNREADABLE_FILE,
@@ -69,7 +70,7 @@ def check_single_document(doc: Document, spec) -> list[Finding]:
 
     # Upload already treats uncertain date bounds as review. Retain that meaning at submission.
     if (spec.min_issue_date is not None and doc.issue_date is not None
-            and doc.ocr_confidence >= config.OCR_CONFIDENCE_THRESHOLD):
+            and date_confidence >= config.OCR_CONFIDENCE_THRESHOLD):
         if doc.issue_date < spec.min_issue_date:
             findings.append(Finding(
                 ReasonCode.DOCUMENT_ISSUED_TOO_EARLY,
@@ -77,7 +78,7 @@ def check_single_document(doc: Document, spec) -> list[Finding]:
                        issue_date=doc.issue_date.isoformat(), cutoff=spec.min_issue_date.isoformat()),
                 doc_type=spec.doc_type))
     if (spec.max_issue_date is not None and doc.issue_date is not None
-            and doc.ocr_confidence >= config.OCR_CONFIDENCE_THRESHOLD):
+            and date_confidence >= config.OCR_CONFIDENCE_THRESHOLD):
         if doc.issue_date > spec.max_issue_date:
             findings.append(Finding(
                 ReasonCode.DOCUMENT_ISSUED_AFTER_APPLICATION,
@@ -91,7 +92,7 @@ def check_single_document(doc: Document, spec) -> list[Finding]:
             # 판독이 확실할 때만 '불일치'로 단정한다. 판독 신뢰도가 낮으면 OCR이 잘못 읽었을
             # 수 있으므로, 올바르게 입력한 신청자에게 틀린 안내를 하지 않도록 담당자 확인으로 보낸다.
             code = (ReasonCode.DECLARED_DATE_MISMATCH
-                    if doc.ocr_confidence >= config.OCR_CONFIDENCE_THRESHOLD
+                    if date_confidence >= config.OCR_CONFIDENCE_THRESHOLD
                     else ReasonCode.DECLARED_DATE_UNCERTAIN)
             findings.append(Finding(
                 code,
@@ -99,7 +100,10 @@ def check_single_document(doc: Document, spec) -> list[Finding]:
                        declared=doc.declared_issue_date.isoformat(), actual=doc.issue_date.isoformat()),
                 doc_type=spec.doc_type))
 
-    if doc.ocr_confidence < config.OCR_CONFIDENCE_THRESHOLD:
+    if (doc.ocr_confidence < config.OCR_CONFIDENCE_THRESHOLD
+            or doc.required_evidence_review
+            or (doc.date_confidence is not None
+                and date_confidence < config.OCR_CONFIDENCE_THRESHOLD)):
         findings.append(Finding(ReasonCode.LOW_OCR_CONFIDENCE,
                                  render(ReasonCode.LOW_OCR_CONFIDENCE, doc_type=spec.doc_type),
                                  doc_type=spec.doc_type))

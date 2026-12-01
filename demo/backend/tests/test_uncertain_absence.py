@@ -39,8 +39,10 @@ def test_unread_history_is_reviewed_as_uncertain(tmp_path):
     # Only the title is in the text layer: the table was not read, the date label neither.
     result = _check(_pdf(tmp_path / 'unread.pdf', ['주민등록표 ( 초 본 )',
                                                     '이 초본은 개인별 주민등록표의 기재 내용을 그대로 증명합니다.']))
-    finding = next(f for f in result.findings if f.code == 'MISSING_ADDRESS_HISTORY')
-    assert finding.severity == 'NEEDS_REVIEW' and finding.message.startswith(UNCERTAIN_ABSENCE_PREFIX)
+    # No negative value was read: a reading miss must not be labelled omission.
+    finding = next(f for f in result.findings if f.code == 'ADDRESS_HISTORY_INCOMPLETE')
+    assert finding.severity == 'NEEDS_REVIEW'
+    assert 'MISSING_ADDRESS_HISTORY' not in result.codes
     assert result.status == 'NEEDS_REVIEW'
     assert {'REQUIRED_FIELD_UNREADABLE', 'LOW_OCR_CONFIDENCE'} & set(result.codes)
 

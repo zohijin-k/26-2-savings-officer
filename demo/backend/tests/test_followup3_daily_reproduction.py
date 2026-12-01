@@ -41,3 +41,11 @@ def test_source_notice_and_selection_note_now_prove_complete_daily_work(tmp_path
     blockers = eligibility_blockers(program, {}, identity, [document(read, result.status)], WorkCategory.LOCAL,
                                     {"announcement_date": program.announcement_date.isoformat()})
     assert any(b["target"] == "work" and b["code"] == "WORK_CONTINUITY_NOT_MET" for b in blockers)
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

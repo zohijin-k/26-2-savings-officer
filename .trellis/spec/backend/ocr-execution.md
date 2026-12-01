@@ -280,3 +280,7 @@ B를 골랐다. 판독·판정 코드는 한 줄도 바꾸지 않았고(`read_do
   (둘 다 수정 전 main에서 실패).
 - 실제 서버·실제 ONNX 근거: `demo-runtime/verification-stability-20261128/README.md`(1단계),
   `demo-runtime/verification-isolation-20261128/README.md`(2단계).
+
+## Cancellation regression readiness
+
+For tests that assert an executing read is killed, wait for `ocr_gate.status()["worker"] == "reading"`. The outer `reading` flag can become true while journal fsync or assessment setup still precedes worker dispatch. Cancelling in that interval correctly retains an idle worker, so that flag plus a fixed sleep is insufficient proof of the test precondition. Keep PID termination, cleanup, stop counters and timing assertions unchanged. A bounded preparation delay must reproduce the old failure and pass with the stronger readiness condition. This changes test synchronization, not production cancellation policy.

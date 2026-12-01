@@ -186,3 +186,11 @@ def test_two_digit_birth_not_matching_verified_identity_stays_review(client,tmp_
     assert all(finding["severity"]!="FAIL" for finding in response["findings"])
     assert "생년월일" not in stored["fields"]
     assert json.loads(stored["fields"]["생년월일후보"])==["1990-01-01","2090-01-01"]
+
+
+# Preserve this module's original parser/policy predicate independently of D10-b.
+# The production-default hold is exercised in test_nonresident_text_pdf.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

@@ -135,3 +135,10 @@ def test_K_review_writer_officer_and_eligibility_preserve_both_conclusions(isola
     check = next(item for item in _eligibility(Entry(app, review), {}) if item["key"] == "work")
     assert check["ok"] is (expected == "MET")
     assert next(item for item in review.score_json["items"] if item["key"] == "work")["score"] > 0
+
+
+# Isolate the original structure/workplace predicate from the independent D10-b hold.
+from demo.backend.tests.text_pdf_hold import text_pdf_hold_off  # noqa: F401,E402
+import pytest as _d10b_pytest
+pytestmark = [*(globals().get("pytestmark", []) if isinstance(globals().get("pytestmark", []), list)
+               else [globals()["pytestmark"]]), _d10b_pytest.mark.usefixtures("text_pdf_hold_off")]

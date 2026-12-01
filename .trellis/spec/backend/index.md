@@ -65,3 +65,11 @@ The goal is to help AI assistants and new team members understand how YOUR proje
 **Language**: All documentation should be written in **English**.
 
 - [Review integrity and household discovery](./review-integrity.md): lifetime DML guards, cross-application preservation, mixed-version tests and seed retention.
+
+- [Unverified OCR downstream facts](./unverified-ocr-facts.md): preserve raw readings; block uncertain scoring, cross-document identity, cross-application linkage and summary assertions; annotate historical score sources without DB backfill.
+
+- [Address history certainty](./address-history-certainty.md): distinguish explicit absence from unobserved PDF history without weakening independent FAILs or D10.
+
+## D10-b PDF source certainty
+
+See [Nonresident PDF source certainty](./nonresident-text-pdf.md) for text-PDF holds, historical reuse and response projections.

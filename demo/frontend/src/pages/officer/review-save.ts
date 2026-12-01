@@ -17,3 +17,14 @@ export function reviewSaveError(error: unknown): string {
   }
   return '서버에 연결하지 못해 저장 결과를 확인하지 못했습니다. 입력한 메모는 유지됩니다. 연결을 확인한 뒤 다시 시도해 주세요.'
 }
+
+/** Initial GET failures have no write outcome or memo draft to report. */
+export function reviewLoadError(error: unknown): string {
+  if (error instanceof HttpError) {
+    if (error.status === 401) return '담당자 세션이 만료되었습니다. 다시 로그인해 주세요.'
+    if (error.status === 403) return '이 신청을 조회할 권한이 없습니다 (403). 신청 목록에서 보이는 범위를 확인해 주세요.'
+    if (error.status === 404) return '접수된 신청서를 찾을 수 없습니다 (404). 신청 목록에서 다시 확인해 주세요.'
+    return `신청서 정보를 불러오지 못했습니다 (${error.status}). 잠시 후 다시 시도해 주세요.`
+  }
+  return '신청서 정보를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.'
+}

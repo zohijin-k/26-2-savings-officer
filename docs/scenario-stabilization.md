@@ -1,6 +1,6 @@
 # Standalone scenario stabilization (2026-11-23)
 
-PRODUCTION_NOT_READY. Tests use synthetic temporary databases and files. No production migration or deployment.
+Tests use synthetic temporary databases and files. No production migration or deployment.
 
 P4/P6/P16/P18 failed on both officer main `b54e66a183791031c38c05483c4d1b5827e1f1f0` and README PR #42 HEAD `195bccb0db02cf3ce0072e7f17e3ef9160e8cb75`. All four scenario blobs were identical between those refs. These were existing main failures, not README regressions.
 

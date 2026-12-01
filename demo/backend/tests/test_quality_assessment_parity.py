@@ -167,7 +167,10 @@ def test_upload_and_submission_share_quality_boundary_and_required_readability(q
     result = check_document(req, read, file_format="png")
     pipeline, converted = pipeline_for(req, read, result)
     # 11-18 S5: below the threshold the quality grade is NEEDS_REVIEW for every variant (was FAIL).
-    expected = "PASS" if quality >= .6 and variant == "complete" else "NEEDS_REVIEW"
+    # The FARM reader cannot verify manager/work evidence. Quality remains an
+    # independent grade, while every actual accepted FARM needs original review.
+    expected = "NEEDS_REVIEW"
+    assert ("MANUAL_EVIDENCE_REVIEW" in result.codes) == (variant != "unknown")
     assert result.status == pipeline.stage1.status.value == pipeline.status.value == expected
     assert converted.image_quality_score == quality
     quality_findings = [f for f in result.findings if f.code == "LOW_IMAGE_QUALITY"]
@@ -188,7 +191,8 @@ def test_quality_review_preserves_independent_required_content_failure_in_submis
     result = check_document(req, read)
     assert result.status == "FAIL"
     assert [(f.code, f.severity) for f in result.findings] == [
-        ("MISSING_REQUIRED_FIELD", "FAIL"), ("LOW_IMAGE_QUALITY", "NEEDS_REVIEW"),
+        ("MISSING_REQUIRED_FIELD", "FAIL"), ("MANUAL_EVIDENCE_REVIEW", "NEEDS_REVIEW"),
+        ("LOW_IMAGE_QUALITY", "NEEDS_REVIEW"),
     ]
     pipeline, converted = pipeline_for(req, read, result)
     assert converted.has_confirmed_document_failure is True

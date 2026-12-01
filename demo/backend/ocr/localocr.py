@@ -736,7 +736,7 @@ def ensure_business_required_fields(result: OcrResult) -> OcrResult:
     return result
 
 
-def _identity_source_confidence(ex, pages, *, include_issue=False) -> float:
+def _identity_source_confidence(ex, pages, *, include_issue=False, extra_keys=(), only_keys=None) -> float:
     """Preserve observed confidence inside the existing identity value boxes.
 
     Extracted-field confidence primarily reflects structural checks. Fresh
@@ -750,6 +750,9 @@ def _identity_source_confidence(ex, pages, *, include_issue=False) -> float:
         keys.append(birth)
     if include_issue and "발급일" in ex.fields:
         keys.append("발급일")
+    keys.extend(key for key in extra_keys if key in ex.fields and key not in keys)
+    if only_keys is not None:
+        keys = [key for key in only_keys if key in ex.fields]
     confidence = 1.0
     for key in keys:
         box = ex.fields[key].bbox
@@ -1028,6 +1031,30 @@ def _pages_engine(pages) -> str:
                  if page.source.value != "text_layer"), "pdftext")
 
 
+def _job_page_markers(pages):
+    """Retain bounded folios even if another page lacks or conflicts in markers.
+
+    The ordinary independent_page_markers all-or-nothing contract is unchanged.
+    No folio anywhere is not evidence of a missing page in company formats.
+    """
+    from engine_v2.extractors.nhis_common import page_lines
+    from engine_v2.pipeline.layout import squash
+
+    markers, scores, observed = [], [], False
+    for page, result in pages:
+        candidates = []
+        for row in page_lines(page, result):
+            selected = [word for word in row if word.x0 >= 70 and word.cy < 10]
+            text = squash("".join(word.text for word in selected))
+            match = re.fullmatch(r"([0-9]{1,2})[/／]([0-9]{1,2})", text)
+            if match and 1 <= int(match[1]) <= int(match[2]):
+                candidates.append([int(match[1]), int(match[2])])
+                scores.append(min(word.conf for word in selected))
+        observed |= bool(candidates)
+        markers.append(candidates[0] if len(candidates) == 1 else None)
+    return {"markers": markers, "confidence": min(scores)} if observed else None
+
+
 def _from_job_doc(ex, pages, classification_evidence: str = "",
                   detected_override: DocType | None = None) -> OcrResult:
     """engine_v2 패키지 서류 판독 결과를 데모 필드 계약으로 옮긴다 (필드 이름은 데모 규칙이 쓰는 그대로)."""
@@ -1055,6 +1082,33 @@ def _from_job_doc(ex, pages, classification_evidence: str = "",
     issue = next((ex.fields[name] for name in _JOB_ISSUE_FIELDS.get(v2type, ()) if name in ex.fields), None)
     if v2type == "interview_confirm" and "발급일" in ex.fields:
         confidence = min(confidence, ex.fields["발급일"].confidence)
+    # Optional identity is still decision evidence when present. A low-confidence
+    # birth field must not become a certain identity FAIL or downstream fact just
+    # because it is outside _JOB_REQUIRED (test_job_evidence_trust).
+    for name in ("성명", "생년월일"):
+        if name in ex.fields:
+            confidence = min(confidence, ex.fields[name].confidence)
+    # A required event/issue date's averaged validation score can be .85 even
+    # when its source OCR token is .1. Carry actual bounded source certainty.
+    for name in (*required, "발급일"):
+        if name in ex.fields:
+            confidence = min(confidence, ex.fields[name].confidence)
+    confidence = min(confidence, _identity_source_confidence(
+        ex, pages, include_issue=True, extra_keys=required))
+    # Bind each observed calendar day to its own field/source certainty. The
+    # global confidence still blocks uncertain identity/facts, while a reliable
+    # issue-day violation remains an independent FAIL (test_job_evidence_trust).
+    date_evidence = {}
+    for name in ("발급일", "면접일", "응시일", "결제일"):
+        value = ex.fields.get(name)
+        if value is not None and type(value.value) is date:
+            date_evidence[name] = {"value": fields[name], "confidence": min(
+                value.confidence, _identity_source_confidence(ex, pages, only_keys=(name,)))}
+    if date_evidence:
+        fields["판정날짜신뢰도"] = json.dumps(date_evidence)
+    markers = _job_page_markers(pages)
+    if markers is not None:
+        fields["추가서류쪽표기자료"] = json.dumps(markers)
     detected = detected_override or next((demo for demo, (_, value) in _JOB_DOCS.items() if value == v2type), None)
     return OcrResult(
         detected_doc_type=detected,

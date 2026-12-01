@@ -1,5 +1,7 @@
 # 개발 안내
 
+> **통합 저장소(2026-11-30):** 이 문서는 원본 저장소 시절에 썼습니다. 지금은 저장소 루트의 `scripts/setup.sh`·`scripts/run-savings.sh`·`scripts/run-youth.sh`로 설치·실행합니다([handoff/06](../../../handoff/06-run-and-verify.md)). 아래의 `26-2-savings-officer`·`26-2-savings-applicant`·`26-2-youth`는 각각 `apps/savings-officer`·`apps/savings-applicant`·`apps/youth`입니다.
+
 OCR은 서류 사진이나 PDF에서 글자를 읽는 기술입니다.
 
 ## 목차
@@ -99,7 +101,7 @@ python -m demo.backend.tools.seed_officer_demo --clean
 | 무엇 | 어디서 실행 | 주소 |
 |---|---|---|
 | 백엔드 | 이 저장소 루트 | <http://localhost:8000> |
-| 신청자 프런트 | `26-2-savings-applicant/demo/frontend` | <http://localhost:5173> |
+| 신청자 프런트 | `apps/savings-applicant/demo/frontend` | <http://localhost:5173> |
 | 담당자 프런트 | 이 저장소의 `demo/frontend` | <http://localhost:5174> |
 
 ```bash
@@ -109,7 +111,7 @@ python -m uvicorn demo.backend.main:app --env-file .env --reload --port 8000
 
 ```bash
 # 터미널 2 — 신청자 저장소
-cd ../26-2-savings-applicant/demo/frontend
+cd ../savings-applicant/demo/frontend
 npm run dev
 ```
 

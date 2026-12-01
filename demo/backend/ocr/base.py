@@ -1,17 +1,14 @@
-"""OCR 어댑터 인터페이스.
+"""OCR adapter interface and stored raw observations.
 
-OCR은 이 프로젝트에서 아무도 구현하지 않은 공백이다. 시연 안정성과 설득력을 같이
-잡기 위해 3계층으로 나누고 런타임에 폴백한다.
+The current chain in ocr/__init__.py is FixtureOcr (tests only; disabled in
+servers), optional JbaiOcr, LocalOcr (engine_v2 / pinned PP-OCRv5 ONNX or PDF
+text), PdfTextOcr, then the Upstage stub. An unavailable adapter yields to the
+next one; exhausted reads have zero confidence and need officer review.
+Resident-specific failures retain their conservative boundary and D10 hold.
 
-  Tier1 `fixture.py`  — 시연용 고정 응답. 반드시 동작한다.
-  Tier2 `pdftext.py`  — PyMuPDF로 실제 PDF 텍스트+좌표를 읽는다. "진짜 읽는다"의 증거.
-  Tier3 `upstage.py`  — 상용 API. 스캔 이미지용. 데모에서는 스텁.
-
-폴백 규칙: Tier1 히트 → 반환. 미스면 Tier2. Tier2도 못 읽으면(스캔 이미지 등)
-Tier3, 그것도 미구성이면 `confidence = 0.0` → 엔진이 NEEDS_REVIEW로 떨어뜨려
-담당자 큐로 간다. **데모가 멈추지 않는 것**이 이 구조의 목적이다.
-
-설계 근거: .trellis/tasks/09-16-demo-site/design.md 4절
+Fields and boxes are observations for original review, not confirmed facts.
+Downstream consumers must retain confidence and visibility provenance; see
+capstone handoff/02 and handoff/17. No adapter proves document authenticity.
 """
 
 import re
@@ -63,9 +60,9 @@ class OcrResult:
     #: 모니터 화면을 캡처한 것으로 의심됨 (공고문: 화면 캡처 불인정).
     is_screen_capture: bool = False
     page_count: int = 1
-    #: 어느 계층이 읽었는지. 담당자 화면과 로그에 그대로 노출한다.
+    #: 어느 계층이 읽었는지. 담당자 API용(화면 표시는 앱별로 다름).
     tier: str = "none"
-    #: 실제로 글자를 읽은 엔진(jbai·applevision·easyocr·pdftext·fixture 등). 담당자 화면 전용.
+    #: 실제로 글자를 읽은 엔진(own·jbai·pdftext 등). 담당자 API용, 신청자에게 노출하지 않음.
     engine: str = ""
     #: 앞 계층이 실패해 다음 계층으로 넘어온 사유. 담당자 화면 전용 — 신청자 응답에는 싣지 않는다.
     fallback_reason: str = ""

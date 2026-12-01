@@ -8,6 +8,7 @@ from datetime import date
 from typing import Any
 
 from .doc_types import DocType
+from .ocr_trust import unverified_document
 
 
 def _normalized_name(value: Any) -> str:
@@ -54,7 +55,7 @@ def qualification_members(documents: list[dict[str, Any]]) -> list[dict[str, str
         (row for row in documents if row.get("doc_type") == str(DocType.NHIS_QUALIFICATION)),
         None,
     )
-    if qualification is None:
+    if qualification is None or unverified_document(qualification):
         return None
     fields = qualification.get("fields") or {}
     return parse_household_members(fields.get("가구원목록"))

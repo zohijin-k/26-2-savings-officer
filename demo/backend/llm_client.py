@@ -1,6 +1,6 @@
 """전북AI(OpenAI 호환 `/chat/completions`) 텍스트 생성 클라이언트.
 
-`26-2-youth/demo/backend/llm_drafts.py`의 전송·로그 규칙을 옮겨 왔다.
+`apps/youth/demo/backend/llm_drafts.py`의 전송·로그 규칙을 옮겨 왔다.
 
 - 기본 제공자는 ``none``이다. 키가 있어도 아래 env가 모두 갖춰져야 켜진다.
   ``PROGRAM_LLM_ENABLED=true``, ``PROGRAM_LLM_PROVIDER=jbai``, https

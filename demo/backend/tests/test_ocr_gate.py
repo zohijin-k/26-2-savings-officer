@@ -251,6 +251,21 @@ def _stored_files(aid):
     return [path for path in folder.rglob("*") if path.is_file()] if folder.exists() else []
 
 
+def _file_tag(content):
+    # A plain SHA can contain a valid resident-number-shaped digit run. The
+    # ingestion masker must still redact those; separate bytes in test tags.
+    return hashlib.sha256(content).digest().hex(":")
+
+
+def test_reader_tag_survives_privacy_masking_with_fixed_digest_collision():
+    from engine_v2.pipeline.privacy import mask_data
+    payload = b"SYNTHETIC DIGEST 1266"
+    plain = hashlib.sha256(payload).hexdigest()
+    assert mask_data(plain) != plain  # fixed reproduction of the former flake
+    assert mask_data({"tag": _file_tag(payload), "rrn": "990101-1234567"}) == {
+        "tag": _file_tag(payload), "rrn": "990101-1******"}
+
+
 class Reader:
     """가짜 판독기. 파일 내용의 해시를 결과에 담아 '누구의 파일을 읽은 결과인지' 추적하고, 원하면 멈춰 세운다."""
 
@@ -267,7 +282,8 @@ class Reader:
             self.max = max(self.max, self.now)
             self.threads.append(threading.current_thread().name)
             self.contexts.append(models._session_bind.get() is None)
-        digest = hashlib.sha256(open(file_path, "rb").read()).hexdigest()
+        from pathlib import Path
+        digest = _file_tag(Path(file_path).read_bytes())
         self.calls.append(digest)
         self.entered.set()
         try:
@@ -404,11 +420,11 @@ def test_concurrent_uploads_of_different_applicants_keep_their_own_file_and_resu
     assert [r.status_code for r in responses] == [200] * len(apps)
     assert reader.max == 1                                                  # 문서 판독은 겹치지 않았다
     for aid in apps:
-        expected = hashlib.sha256(contents[aid]).hexdigest()
+        expected = _file_tag(contents[aid])
         (row,) = _rows(aid)
         files = _stored_files(aid)
         assert row.ocr_json["fields"]["합성파일해시"] == expected            # 그 신청자의 파일을 읽은 결과
-        assert [hashlib.sha256(p.read_bytes()).hexdigest() for p in files] == [expected]   # 원본 그대로, 한 벌
+        assert [_file_tag(p.read_bytes()) for p in files] == [expected]   # 원본 그대로, 한 벌
         assert (common.STORAGE.parent / row.file_path) == files[0]
 
 
@@ -424,7 +440,7 @@ def test_replacing_a_file_never_leaves_the_earlier_verdict(client, monkeypatch):
     assert [r.status_code for r in results] == [200, 200]
     (row,) = _rows(aid)                                                     # 칸에는 한 건만
     stored = (common.STORAGE.parent / row.file_path).read_bytes()
-    assert row.ocr_json["fields"]["합성파일해시"] == hashlib.sha256(stored).hexdigest()   # 판정과 파일이 같은 업로드
+    assert row.ocr_json["fields"]["합성파일해시"] == _file_tag(stored)   # 판정과 파일이 같은 업로드
     assert len(_stored_files(aid)) == 3 and reader.max == 1                 # 올린 원본은 덮어쓰지 않는다
 
 

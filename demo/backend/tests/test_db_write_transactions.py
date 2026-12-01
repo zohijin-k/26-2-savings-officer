@@ -22,7 +22,7 @@ from demo.backend.tests.test_portal_uploads import client
 
 
 def _worker(url, storage, namespace, aid, action, output, entered=None, release=None,
-            document_id=None, content=b"synthetic document"):
+            document_id=None, content=b"synthetic document", ready=None, proceed=None):
     from fastapi import HTTPException
     from starlette.datastructures import UploadFile
     from demo.backend.api import applications, review
@@ -68,6 +68,10 @@ def _worker(url, storage, namespace, aid, action, output, entered=None, release=
         def fail_commit(session):
             raise RuntimeError("synthetic upload commit failure")
         Session.commit = fail_commit
+    if ready is not None:
+        ready.set()  # All child imports/configuration completed before contention.
+    if proceed is not None:
+        assert proceed.wait(30)
     try:
         if action in {"submit", "paused_submit"}:
             result = review.submit(aid)
@@ -99,13 +103,13 @@ class Workers:
         return entered, release
 
     def start(self, action, *, url=None, entered=None, release=None, document_id=None,
-              content=b"synthetic document"):
+              content=b"synthetic document", ready=None, proceed=None):
         namespace = self.root / f"namespace-{len(self.processes)}"
         namespace.mkdir()
         output = self.context.Queue()
         process = self.context.Process(target=_worker, args=(
             url or self.url, str(common.STORAGE), str(namespace), self.aid, action,
-            output, entered, release, document_id, content))
+            output, entered, release, document_id, content, ready, proceed))
         self.processes.append(process)
         process.start()
         return process, output
@@ -190,11 +194,19 @@ def test_final_draft_read_is_locked_until_insert_and_commit(workers, path_mode):
 def test_same_slot_upload_timeout_then_retry_keeps_every_original(workers):
     workers.result(workers.start("upload", content=b"synthetic original"), 200)
     original = common.STORAGE.parent / _documents(workers.aid)[0].file_path
+    # Spawn/import scheduling must not consume the first writer's hold window.
+    # Otherwise an overloaded host can release its 15s test barrier before the
+    # second worker even reaches SQLite, producing a legitimate sequential 200.
+    ready, proceed = workers.barrier()
+    second = workers.start("upload", ready=ready, proceed=proceed,
+                           content=b"synthetic replacement two")
+    assert ready.wait(15)
     entered, release = workers.barrier()
     first = workers.start("paused_upload", entered=entered, release=release,
                           content=b"synthetic replacement one")
     assert entered.wait(15)
-    workers.result(workers.start("upload", content=b"synthetic replacement two"), 503)
+    proceed.set()
+    workers.result(second, 503)
     assert original.read_bytes() == b"synthetic original"
     release.set()
     workers.result(first, 200)

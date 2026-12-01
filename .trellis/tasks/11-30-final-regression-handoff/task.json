@@ -1,0 +1,9 @@
+{
+  "name": "final-regression-handoff",
+  "status": "completed",
+  "branch": "fix/final-regression-handoff-20261130",
+  "base_branch": "main",
+  "authorization": "User explicitly authorized investigation, minimal fixes, isolated PR, independent verification, CI and merge.",
+  "completion_scope": "Implementation and local/independent verification completed; PR #49 tracks CI/merge. Institutional delivery and receipt remain pending.",
+  "pr": "https://github.com/zohijin-k/26-2-capstone/pull/49"
+}

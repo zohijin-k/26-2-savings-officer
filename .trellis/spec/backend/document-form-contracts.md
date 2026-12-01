@@ -332,3 +332,9 @@ New engine/backend `test_insurance_workplace_consistency.py`, engine `test_insur
 ### Wrong versus correct
 
 Wrong: any one allowed review finding bypasses all other findings; a plain hash happens to be redacted, silently losing work evidence. Correct: every complete finding is name-only, current source proof matches and survives masking, and all independent trust guards still apply.
+
+## Resident explicit issue-label recovery (2026-11-30)
+
+Keep the measured upper-right Korean-date reader unchanged. Only when it has no date and the upper title identifies a resident abstract, accept exactly one complete observed line starting with an existing issue label (발급일/발급일자/발행일/발행일자/발급년월일/교부일자), followed only by a valid numeric or Korean date. Every word must score at least .85. Count damaged/competing labeled lines before validation; never select a valid subset, an address-history date, a prose example or a guessed character. Retain source words/bbox and existing cross-page/date confidence checks. A recovered date does not waive the resident auto-PASS hold, history uncertainty, independent FAIL or identity policy.
+
+`test_resident_issue_label.py` covers positive recovery, ambiguous/invalid/prose/no-label negatives, unchanged legacy dates and distinct requester/subject fields. Requester identity must never fill missing subject fields. The original generic qualification reader remains unchanged: only the notification contract selects its dedicated subscriber cells; do not add first-name/date matching for the development corpus.

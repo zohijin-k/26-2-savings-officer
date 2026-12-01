@@ -1,0 +1,2 @@
+# Boundaries
+Official runtime: apps/savings-officer backend plus both savings frontends, apps/youth backend/frontend. Applicant backend and legacy remain historical. Keep original 36 manual modules as historical evidence; add synthetic current safety regressions rather than weakening guards or restoring rights-dependent forms. Prefer shared trust predicate at any proven uncertain-field consumer; no extraction-policy redesign or schema migration. Add explicit provenance and uncertainty to downstream projections only where necessary.

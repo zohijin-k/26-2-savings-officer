@@ -99,6 +99,7 @@ export interface OfficerList {
 /** 목록을 부를 때의 역할과 관할. 역할이 시군·읍면동을 요구할 때만 region·town을 쓴다. */
 export interface OfficerListQuery { role: RoleKey; region?: string; town?: string }
 export interface ScoreItemRow {
+  unverified_ocr_source?: boolean
   key: string
   label: string
   score: number
@@ -116,11 +117,12 @@ export interface ScoreItemRow {
 }
 
 export interface ScoreSheetData {
+  income_unverified?: boolean
   items: ScoreItemRow[]
   total: number
   max_total: number
   income_percent: number | null
-  income_over_limit: boolean
+  income_over_limit: boolean | null
   incomplete: boolean
   tiebreak: number[]
   notes: string[]

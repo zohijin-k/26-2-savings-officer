@@ -1,4 +1,5 @@
 import { HttpError } from '../../lib/http-error.ts'
+import { reviewLoadError } from './review-save.ts'
 
 export interface ReviewSnapshot {
   revision: number | null
@@ -61,7 +62,7 @@ export class ReviewDraft<T extends ReviewSnapshot> {
     } catch (error) {
       if (this.live && request === this.generation) this.update(this.baseline
         ? { phase: 'STALE', needsCheck: true, message: this.errorText(error) }
-        : { loadError: this.errorText(error) })
+        : { loadError: reviewLoadError(error) })
     } finally { if (this.live && request === this.generation) this.update({ busy: false }) }
   }
   acceptLatest() {

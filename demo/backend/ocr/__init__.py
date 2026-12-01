@@ -124,7 +124,7 @@ def _cap_unshown_text(result: OcrResult, file_path: str) -> None:
     글자층에 있으나 렌더링에서 보이지 않는 글자가 있으면(localocr.unshown_text_pages) 판독값은 그대로 두고 신뢰도를
     UNSHOWN_TEXT_CONFIDENCE_CAP 이하로 묶고 사유 ``TEXT_NOT_SHOWN:<쪽 수>``를 남긴다 — 담당자가 원본 화면과 판독값을 견준다.
     확인 자체를 끝내지 못하면(쪽·그림 한도, 오류) 같은 처리에 ``TEXT_SHOWN_UNCHECKED:<코드>``. 어느 쪽도 FAIL을 만들지 않는다.
-    이미 자동 적합이 될 수 없는 결과(신뢰도 0.4 이하)와 PDF가 아닌 파일은 열지 않는다(비용).
+    이미 자동 판정의 근거가 될 수 없는 결과(전체 신뢰도 0.4 이하이며 날짜별 근거도 없음)와 PDF가 아닌 파일은 열지 않는다(비용).
     경로에 파일이 없으면 보지 않는다: 비교할 글자층이 없다(이미 읽은 쪽을 넘겨 판정만 다시 하는 측정 도구·시험이 가짜 경로를 쓴다.
     업로드 판독은 항상 저장된 파일을 읽는다).
     문서가 진짜인지(위변조)는 이 확인으로 알 수 없다: 보이는 글자 자체를 고친 PDF는 그대로 읽힌다.
@@ -133,7 +133,11 @@ def _cap_unshown_text(result: OcrResult, file_path: str) -> None:
     """
     from pathlib import Path
 
-    if (result.confidence <= UNSHOWN_TEXT_CONFIDENCE_CAP or not str(file_path).lower().endswith(".pdf")
+    # Date-specific certainty can preserve a FAIL even when global OCR is low.
+    # It therefore needs the same visible-source check; a low global score must
+    # not let hidden issue text bypass it (test_job_evidence_trust).
+    if ((result.confidence <= UNSHOWN_TEXT_CONFIDENCE_CAP
+         and "판정날짜신뢰도" not in result.fields) or not str(file_path).lower().endswith(".pdf")
             or not Path(file_path).is_file()):
         return
 
@@ -203,6 +207,8 @@ def read_document(file_path: str, expected: DocType | None = None) -> OcrResult:
         result.fallback_reason = " / ".join([*fallback_reasons, result.fallback_reason])
 
     _cap_unshown_text(result, file_path)
+    from engine_v2.pipeline.text_layer_trust import mark_text_pdf
+    mark_text_pdf(result, file_path)
 
     # 모든 OCR 계층이 공통으로 지난 뒤 추출값이 머리표만으로 구성됐는지 확인한다.
     from pathlib import Path

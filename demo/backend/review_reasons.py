@@ -14,7 +14,7 @@
 - 엔진의 `LOW_OCR_CONFIDENCE`가 가리키는 서류에 구체적인 확인필요·부적합 사유가 있으면 그 사유로 보인다.
   서류 자신의 판독 신뢰도가 기준(엔진 OCR_CONFIDENCE_THRESHOLD) 미만이고 다른 사유가 없을 때만
   "OCR 판독 신뢰도 부족"으로 보인다. OCR 신뢰도와 서류 완결성은 다른 분류다.
-- 신청 단위 서류 사유는 분류 우선순위(CATEGORIES: 정보 충돌 → 필수 정보 누락 → 발급일 요건 → 종류 → 완결성 → 화질 → OCR →
+- 신청 단위 서류 사유는 분류 우선순위(CATEGORIES: 정보 충돌 → 필수 정보 누락 → 신원 확인 → 발급일 요건 → 종류 → 완결성 → 화질 → OCR → 원본 대조 →
   수동 검토 → 기타)로
   정렬한다. 2단계(자격) 사유는 원래 순서대로 그 뒤에 둔다.
 """
@@ -28,11 +28,13 @@ from .engine_adapter import engine_config
 CATEGORIES: dict[str, tuple[str, int]] = {
     "conflict": ("정보 충돌", 10),
     "missing": ("필수 정보 누락", 20),
+    "identity": ("신원 확인 필요", 22),
     "issue_date": ("발급일 요건 확인", 25),
     "doc_type": ("문서 종류 확인 필요", 30),
     "completeness": ("서류 완결성 확인 필요", 40),
     "quality": ("파일·화질 확인 필요", 50),
     "ocr": ("OCR 판독 신뢰도 부족", 60),
+    "source": ("원본·판독값 대조 필요", 65),
     "manual": ("담당자 수동 검토 대상", 70),
     "other": ("담당자 확인 필요", 80),
 }
@@ -48,6 +50,7 @@ _CODE_CATEGORY: dict[str, str] = {
     ), "conflict"),
     **dict.fromkeys((
         "MISSING_REQUIRED_DOC", "MISSING_REQUIRED_FIELD", "MISSING_SIGNATURE", "ISSUE_DATE_MISSING",
+        "REQUIRED_FIELD_UNREADABLE",
         "MISSING_ADDRESS_DATES", "MISSING_ADDRESS_HISTORY", "MISSING_BILLING_MONTHS",
         "NHIS_HISTORY_PERIOD_MISSING", "DAILY_RECORDS_PARTIALLY_SELECTED", "ADMIN_CONSENT_NOT_GIVEN",
     ), "missing"),
@@ -59,18 +62,21 @@ _CODE_CATEGORY: dict[str, str] = {
         "LOW_IMAGE_QUALITY", "IMAGE_RESOLUTION_TOO_LOW", "SCREEN_CAPTURE_SUSPECTED", "UNREADABLE_FILE",
     ), "quality"),
     **dict.fromkeys((
-        "LOW_OCR_CONFIDENCE", "REQUIRED_FIELD_UNREADABLE", "RESIDENT_APPLICANT_UNREADABLE",
-        "RECEIPT_AMOUNT_UNREADABLE", "RECEIPT_OCR_UNAVAILABLE", "IDENTITY_UNCERTAIN", "PAGES_UNREADABLE",
+        "LOW_OCR_CONFIDENCE",
+        "RECEIPT_AMOUNT_UNREADABLE", "RECEIPT_OCR_UNAVAILABLE", "PAGES_UNREADABLE",
         "NHIS_HISTORY_PERIOD_UNREADABLE", "PAYMENT_AMOUNT_COLUMN_UNCERTAIN",
         "PAYMENT_COMPONENT_HEADER_INCOMPLETE", "NHIS_PAYMENT_PAGING_UNCERTAIN", "PAYMENT_PAGING_UNCERTAIN",
         "ADMIN_CONSENT_IDENTITY_UNREADABLE", "ADMIN_CONSENT_IDENTITY_UNCERTAIN",
         "ADMIN_CONSENT_MARK_UNREADABLE", "ADMIN_CONSENT_MARK_UNCERTAIN", "ADMIN_CONSENT_SIGNATURE_UNREADABLE",
         "WORK_HISTORY_UNREADABLE",
     ), "ocr"),
+    **dict.fromkeys(("RESIDENT_APPLICANT_UNREADABLE", "NHIS_SUBSCRIBER_IDENTITY_REVIEW",
+                     "IDENTITY_UNCERTAIN"), "identity"),
+    "PDF_TEXT_UNVERIFIED": "source",
     **dict.fromkeys((
         "RECEIPT_MANUAL_REVIEW", "MANUAL_DOCUMENT_REVIEW", "ACCOUNT_COPY_REVIEW", "VIEW_ONLY_DOCUMENT",
-        "RESIDENT_ABSTRACT_MANUAL_REVIEW", "PDF_TEXT_UNVERIFIED",
-        "NHIS_SUBSCRIBER_IDENTITY_REVIEW", "NHIS_DEPENDENT_INSURED_PERSON", "HEALTH_INSURANCE_HOUSEHOLD_RECHECK",
+        "RESIDENT_ABSTRACT_MANUAL_REVIEW",
+        "NHIS_DEPENDENT_INSURED_PERSON", "HEALTH_INSURANCE_HOUSEHOLD_RECHECK",
     ), "manual"),
 }
 
@@ -140,6 +146,13 @@ def describe(code: str, extracted: Mapping[str, Any] | None = None) -> dict[str,
     if code == "RESIDENT_ABSTRACT_MANUAL_REVIEW":
         out["explanation"] = RESIDENT_HOLD_EXPLANATION
         out["details"] = list(RESIDENT_HOLD_DETAILS)
+    if code == "NHIS_SUBSCRIBER_IDENTITY_REVIEW":
+        # 명의 판독 실패만으로 생년월일·피부양자 관계 확인을 마친 것처럼 안내하지 않는다.
+        # 추출 지원 여부나 신원 판정을 바꾸지 않는 담당자용 원본 대조 업무다.
+        out["explanation"] = ("건강보험 서류 원본에서 가입자 명의와 신청자의 성명·생년월일을 확인하세요. "
+                              "피부양자라면 자격확인서 가구원 목록도 함께 대조하세요.")
+        out["details"] = ["가입자 명의와 신청자 성명·생년월일 원본 대조",
+                          "피부양자는 납부확인서·자격확인서 가입자 명의 및 가구원 목록 함께 확인"]
     if code == "ADDRESS_HISTORY_INCOMPLETE":
         sub = address_uncertain_codes(extracted)
         out["details"] = [ADDRESS_UNCERTAIN_LABELS.get(item, "그 밖의 사유") for item in dict.fromkeys(sub)]

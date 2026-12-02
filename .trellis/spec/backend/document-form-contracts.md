@@ -1,5 +1,15 @@
 # Document OCR and Form Contracts
 
+## Accepted alternatives at final review
+
+This backend also exposes `job_package` through its program API. Its checklist's
+accepted exam confirmation or transcript must remain accepted in final review
+at every quality grade. Preserve the existing primary-type precedence and slot
+binding; never rewrite the document's observed type or borrow another slot.
+Date, required, signature and quality checks still run unchanged. Low trust
+stays REVIEW and independent old-date failures stay FAIL. Regression coverage:
+`test_accepted_types_final_review.py` and `test_quality_assessment_parity.py`.
+
 ## 1. Scope and trigger
 
 Use this contract when changing OCR/text ingestion, resident-number redaction, NHIS acquisition-loss/qualification/payment, insurance portal, NTS business-proof or resident-history readers and their demo verdict adapters. Form selection uses body text and coordinates. Preserve the existing government24 and generic qualification entry points.

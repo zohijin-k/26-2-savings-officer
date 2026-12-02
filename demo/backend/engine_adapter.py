@@ -284,13 +284,11 @@ def run_pipeline(applicant, documents, requirements=None):
             spec_type = str(req.doc_type)
             if spec_type not in submitted_types:
                 accepted_types = {str(kind) for kind in getattr(req, "accepted_doc_types", ())}
+                # Accepted alternatives are valid slot types at every quality
+                # grade. The engine still checks quality, trust and dates; an
+                # unrelated document must not decide this slot's allowed type.
                 alternate = next((doc for doc in slot_documents
-                                  if doc.doc_type in accepted_types
-                                  and any(other.doc_type == doc.doc_type and engine_image_quality_status(
-                                      other.image_quality_score,
-                                      classification_succeeded=other.classification_succeeded,
-                                      required_fields_readable=other.required_fields_readable,
-                                  ) == engine_models.Status.NEEDS_REVIEW for other in documents)), None)
+                                  if doc.doc_type in accepted_types), None)
                 if alternate is not None:
                     spec_type = alternate.doc_type
             specs.append(RequiredDocumentSpec(

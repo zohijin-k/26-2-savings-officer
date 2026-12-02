@@ -46,6 +46,9 @@ DOC_TYPE_KEYWORDS: list[tuple[DocType, tuple[str, ...]]] = [
     # 비슷하지만 인정되지 않는 서류(도청 문제 제안서). 영수증보다 먼저 본다.
     (DocType.ADMISSION_TICKET, ("수험표",)),
     (DocType.REGISTRATION_CONFIRMATION, ("접수확인서",)),
+    # Recognition-only exclusions: a tax withholding receipt is not proof of payment.
+    (DocType.FAMILY_RELATION_CERTIFICATE, ("가족관계증명서",)),
+    (DocType.WITHHOLDING_RECEIPT, ("원천징수영수증",)),
     # 카드 전표·결제 화면·이체 확인증은 '영수증'이라는 말이 없을 수 있다.
     (DocType.PAYMENT_RECEIPT, ("영수증", "매출전표", "신용승인", "카드승인", "결제가완료", "결제완료",
                                "이체확인증")),

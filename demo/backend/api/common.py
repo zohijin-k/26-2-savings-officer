@@ -195,8 +195,58 @@ REUPLOAD_CODES = frozenset({
     "DOCUMENT_ISSUED_TOO_EARLY", "DOCUMENT_ISSUED_AFTER_APPLICATION",
     "IDENTITY_MISMATCH", "IMAGE_RESOLUTION_TOO_LOW", "LOW_IMAGE_QUALITY",
     "PAGES_INCOMPLETE", "UNREADABLE_FILE", "MISSING_ADDRESS_DATES",
-    "MISSING_BILLING_MONTHS", "WRONG_DOCUMENT_TYPE",
+    "MISSING_BILLING_MONTHS", "WRONG_DOCUMENT_TYPE", "DECLARED_DATE_MISMATCH",
+    "MISSING_REQUIRED_FIELD",
 })
+
+
+# Reading notices are public upload guidance, not the stored assessment. Never
+# copy source messages/details: those can contain private evidence and scores.
+_READING_NOTICE_CODES = {
+    **dict.fromkeys(REUPLOAD_CODES, "DOCUMENT_CHECK_REQUIRED"),
+    "UNKNOWN_DOCUMENT_TYPE": "DOCUMENT_CHECK_REQUIRED",
+    "RESIDENT_APPLICANT_UNREADABLE": "IDENTITY_CHECK_REQUIRED",
+    "IDENTITY_UNCERTAIN": "IDENTITY_CHECK_REQUIRED",
+    "NHIS_SUBSCRIBER_IDENTITY_REVIEW": "DOCUMENT_CHECK_REQUIRED",
+    "REQUIRED_FIELD_UNREADABLE": "FIELDS_CHECK_REQUIRED",
+    "DECLARED_DATE_UNCERTAIN": "DATE_CHECK_REQUIRED",
+    "LOW_OCR_CONFIDENCE": "DOCUMENT_CHECK_REQUIRED",
+    "PDF_TEXT_UNVERIFIED": "DOCUMENT_CHECK_REQUIRED",
+    "RESIDENT_ABSTRACT_MANUAL_REVIEW": "DOCUMENT_CHECK_REQUIRED",
+}
+_READING_NOTICES = {
+    "IDENTITY_CHECK_REQUIRED": (
+        "서류의 본인 정보를 자동으로 확인하지 못했습니다. 담당자가 원본을 확인합니다.",
+        "본인 서류인지 확인해 주세요. 다른 사람의 서류라면 본인 서류로 바꿔 올려 주세요. 본인 서류가 맞으면 이대로 제출할 수 있습니다.",
+    ),
+    "FIELDS_CHECK_REQUIRED": (
+        "서류의 필수 정보를 자동으로 확인하지 못했습니다. 담당자가 원본을 확인합니다.",
+        "필수 정보가 모두 보이는지 확인해 주세요. 빠진 정보가 있으면 전체 서류를 다시 올려 주세요. 모두 보이면 이대로 제출할 수 있습니다.",
+    ),
+    "DATE_CHECK_REQUIRED": (
+        "서류의 발급일과 입력한 날짜를 자동으로 대조하지 못했습니다. 담당자가 원본을 확인합니다.",
+        "서류의 발급일과 입력한 날짜를 확인해 주세요. 날짜가 맞으면 이대로 제출할 수 있습니다.",
+    ),
+    "DOCUMENT_CHECK_REQUIRED": (
+        "서류 내용을 자동으로 확정하지 못했습니다. 담당자가 원본을 확인합니다.",
+        "서류의 모든 내용이 잘 보이는지 확인해 주세요. 선명한 원본이 맞으면 이대로 제출할 수 있습니다.",
+    ),
+}
+
+
+def applicant_review_notices(findings: list[Any] | None) -> list[dict[str, str]]:
+    """Allowlisted reading uncertainty gets safe, nonblocking guidance only."""
+    codes = list(dict.fromkeys(
+        _READING_NOTICE_CODES[finding["code"]]
+        for finding in (findings or [])
+        if isinstance(finding, dict) and isinstance(finding.get("code"), str)
+        and finding["code"] in _READING_NOTICE_CODES
+        and finding.get("severity") == "NEEDS_REVIEW"
+    ))
+    if len(codes) > 1 and "DOCUMENT_CHECK_REQUIRED" in codes:
+        codes.remove("DOCUMENT_CHECK_REQUIRED")
+    return [{"code": code, "message": _READING_NOTICES[code][0],
+             "how_to_fix": _READING_NOTICES[code][1]} for code in codes]
 
 
 def applicant_findings(findings: list[Any] | None) -> list[dict[str, Any]]:
@@ -219,6 +269,9 @@ def document_dict(d: Document) -> dict[str, Any]:
     from engine_v2.pipeline.privacy import mask_data
 
     findings = applicant_findings(d.findings_json)
+    # Confirmed repair guidance wins over any simultaneous reading notice. Never
+    # say "이대로 제출" beside a required reupload blocker.
+    review_notices = [] if findings else applicant_review_notices(d.findings_json)
     nhis_subscriber_document = d.doc_type in {
         "건강보험료납부확인서", "건강보험자격확인서",
     } or d.expected_doc_type in {
@@ -246,8 +299,9 @@ def document_dict(d: Document) -> dict[str, Any]:
         "declared_issue_date": (
             d.declared_issue_date.isoformat() if d.declared_issue_date else None
         ),
-        "status": "REUPLOAD_REQUIRED" if findings else "UPLOADED",
+        "status": "REUPLOAD_REQUIRED" if findings else "REVIEW_REQUIRED" if review_notices else "UPLOADED",
         "findings": findings,
+        "review_notices": review_notices,
         "extracted": {
             k: v
             for k, v in ((d.ocr_json or {}).get("fields") or {}).items()

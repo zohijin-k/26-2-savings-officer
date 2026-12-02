@@ -79,7 +79,7 @@ def test_review_without_fail_and_other_documents_retain_existing_guidance():
     failed = row([finding("LOW_IMAGE_QUALITY")])
     assert len(common.document_dict(failed)["findings"]) == 1
     assert common.document_dict(review)["findings"] == []
-    assert common.document_dict(review)["status"] == "UPLOADED"
+    assert common.document_dict(review)["status"] == "REVIEW_REQUIRED"
     requirement = DocRequirement("work_proof", DocType.INSURANCE_4, "가짜 서류")
     assert document_blockers([requirement], [review]) == []
 
@@ -112,7 +112,7 @@ def test_upload_list_final_and_officer_keep_reference_but_hide_only_review(
     response, _ = upload(client, aid, path, "resident_abstract", filename="FAKE.png")
     expected = [(f.code, f.severity) for f in source if f.severity == "FAIL" and f.code in common.REUPLOAD_CODES]
     assert [(f["code"], f["severity"]) for f in response["findings"]] == expected
-    assert response["status"] == ("REUPLOAD_REQUIRED" if failed else "UPLOADED")
+    assert response["status"] == ("REUPLOAD_REQUIRED" if failed else "REVIEW_REQUIRED")
     listed = client.get(f"/api/applications/{aid}/documents").json()
     assert listed[0]["findings"] == response["findings"]
     final = client.get(f"/api/applications/{aid}/final-check").json()

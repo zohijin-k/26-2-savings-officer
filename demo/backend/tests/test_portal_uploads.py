@@ -77,7 +77,8 @@ def assert_upload_status(data, expected):
         assert stored.stage1_status == expected
         public = applicant_findings(stored.findings_json)
         assert data["findings"] == public
-        assert data["status"] == ("REUPLOAD_REQUIRED" if public else "UPLOADED")
+        assert data["status"] == ("REUPLOAD_REQUIRED" if public else
+                                  "REVIEW_REQUIRED" if data["review_notices"] else "UPLOADED")
         assert "ocr_confidence" not in data
 
 

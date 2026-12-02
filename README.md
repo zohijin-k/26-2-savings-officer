@@ -2,7 +2,7 @@
 
 > `main`: 최종 동기화된 최신 검증 앱 소스. [`history`](https://github.com/zohijin-k/26-2-savings-officer/tree/history): 최종 동기화 전 코드·폴더·README 원형. 별도 검증한 비공개 Git bundle은 미병합 실험·기술 검증 이력 복원용이며, 기존 PR은 개발·검토·병합 및 기각 기록입니다. [공통 보존·복원 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/26-branch-history-preservation.md). 공식 전체 소스는 [capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다.
 
-> **검증된 최신 코드 스냅샷 (2026-12-02).** 공식 개발·전체 설치·인수인계 기준은 [26-2-capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다. 이 저장소는 `apps/savings-officer`의 코드와 기존 분리 개발 이력을 함께 보존합니다. 출처 commit: [`a3e3ead33d8e`](https://github.com/zohijin-k/26-2-capstone/tree/a3e3ead33d8e53eb216928015c21b3e57f56dd23/apps/savings-officer).
+> **검증된 최신 코드 스냅샷 (2026-12-02).** 공식 개발·전체 설치·인수인계 기준은 [26-2-capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다. 이 저장소는 `apps/savings-officer`의 코드와 기존 분리 개발 이력을 함께 보존합니다. 출처 commit: [`3da80b472c97`](https://github.com/zohijin-k/26-2-capstone/tree/3da80b472c973cbec0fb73be5444bfe492c3c4b1/apps/savings-officer).
 >
 > 최초 동기화(2026-12-01) 전 main `d539e1523ec08b4fd19dfb7e03396a1ef78d2c96`은 [`history`](https://github.com/zohijin-k/26-2-savings-officer/tree/history)에 보존했습니다. 기존 태그·PR·기여 이력은 유지합니다. 소스 비교·정규화 해시는 [MONOREPO_SNAPSHOT.json](MONOREPO_SNAPSHOT.json)에 있습니다.
 >
@@ -16,7 +16,7 @@
 
 | 저장소 | 현재 역할 |
 |---|---|
-| [capstone](https://github.com/zohijin-k/26-2-capstone/blob/a3e3ead33d8e53eb216928015c21b3e57f56dd23/README.md) | 공식 최신 Monorepo·전체 실행 소스·개발 이력 보존 |
+| [capstone](https://github.com/zohijin-k/26-2-capstone/blob/3da80b472c973cbec0fb73be5444bfe492c3c4b1/README.md) | 공식 최신 Monorepo·전체 실행 소스·개발 이력 보존 |
 | [officer](https://github.com/zohijin-k/26-2-savings-officer) | 두배적금 공용 백엔드 + 담당자 프런트 |
 | [applicant](https://github.com/zohijin-k/26-2-savings-applicant) | 두배적금 신청자 프런트 |
 | [youth](https://github.com/zohijin-k/26-2-youth) | 취업지원패키지·범용 청년사업의 독립 백엔드 + 신청자·담당자 프런트 |

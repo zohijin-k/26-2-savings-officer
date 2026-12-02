@@ -25,7 +25,8 @@ def test_reupload_code_and_severity_matrix_preserves_original(code, severity, vi
                                ocr_json={"confidence": .37})
     projected = document_dict(document)
     assert bool(projected["findings"]) is visible
-    assert projected["status"] == ("REUPLOAD_REQUIRED" if visible else "UPLOADED")
+    assert projected["status"] == ("REUPLOAD_REQUIRED" if visible else
+                                   "REVIEW_REQUIRED" if severity == "NEEDS_REVIEW" else "UPLOADED")
     assert "ocr_confidence" not in projected
     assert document.stage1_status == "PASS" and document.findings_json == [before]
     assert all("detail" not in finding for finding in projected["findings"])
@@ -120,6 +121,8 @@ def test_hidden_outcomes_submit_and_preserve_stored_and_officer_decisions(client
         "PAGES_INCOMPLETE": "빠진 쪽 있음",
         "UNREADABLE_FILE": "파일을 열 수 없음",
         "WRONG_DOCUMENT_TYPE": "요구한 서류와 종류가 다름",
+        "DECLARED_DATE_MISMATCH": "입력한 발급일과 서류 발급일이 다름",
+        "MISSING_REQUIRED_FIELD": "필수 항목 누락",
     }
     assert found["findings"] == [
         {**original[0], "title": titles[code]},

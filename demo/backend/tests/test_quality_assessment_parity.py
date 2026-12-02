@@ -107,7 +107,7 @@ def test_quality_review_and_content_failure_survive_other_exam_documents(kinds, 
 
 
 @pytest.mark.parametrize("evidence", ["absent", "legacy-failure", "good-quality"])
-def test_accepted_exam_matching_without_quality_review_keeps_existing_behavior(evidence):
+def test_accepted_exam_matching_preserves_type_across_quality_evidence(evidence):
     req = exam_requirements(1)[0]
     read = exam_read(DocType.EXAM_TRANSCRIPT, .9 if evidence == "good-quality" else .55)
     result = check_document(req, read)
@@ -123,8 +123,10 @@ def test_accepted_exam_matching_without_quality_review_keeps_existing_behavior(e
     )
     pipeline = run_pipeline(applicant, to_engine_documents([fact]), [req])
     if evidence == "good-quality":
-        assert pipeline.stage1.status == Status.FAIL
-        assert "WRONG_DOCUMENT_TYPE" in {f.code.value for f in pipeline.stage1.findings}
+        # A checklist-accepted transcript is valid without needing an unrelated
+        # quality REVIEW to rescue its type during final submission.
+        assert pipeline.stage1.status == Status.PASS
+        assert "WRONG_DOCUMENT_TYPE" not in {f.code.value for f in pipeline.stage1.findings}
     else:
         # 11-18 S5: low quality alone is reviewed (was stage1 FAIL with WRONG_DOCUMENT_TYPE).
         assert pipeline.stage1.status == Status.NEEDS_REVIEW

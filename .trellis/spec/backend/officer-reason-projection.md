@@ -55,3 +55,33 @@ or an unknown-type upload was shown to officers as a low-OCR problem.
 high-confidence completeness, sub-reason titles, unknown type / missing field / true low OCR,
 priority and stage2 order, no-finding fallback, dedupe, and a stored-review → officer API case that
 fails on the pre-change main (`LOW_OCR_CONFIDENCE` shown for the scanned 초본) with stored rows unchanged.
+
+## December 2 cause quality correction
+
+The officer categories distinguish unconfirmed applicant identity (`identity`),
+unobserved required information (`missing`, review label "필수 정보 확인 필요"),
+actual OCR uncertainty (`ocr`), PDF source equivalence not established (`source`),
+and a deliberate manual policy (`manual`). `PDF_TEXT_UNVERIFIED` does not assert
+that a visible mismatch was detected. Existing codes, severities, stored rows,
+raw values and applicant projections are preserved. Required selected-date
+review must not disappear merely because global reading confidence is low. A
+missing date never establishes `DECLARED_DATE_UNCERTAIN` or a confirmed mismatch.
+
+Classification-only family certificates and tax withholding receipts are never
+accepted payment evidence. Specific withholding titles precede the broad receipt
+keyword. Do not add these types to program checklists or field extractors.
+`test_review_cause_quality.py` is required CI coverage in both monorepo apps.
+
+## NHIS identity original comparison (December 2)
+
+`NHIS_SUBSCRIBER_IDENTITY_REVIEW` must explicitly guide officers to compare
+original subscriber identity and the applicant's name and birth date, including
+the qualification member list for a dependent. Generic qualification parsing
+supports only issue date; a name-oriented stored finding does not establish
+that birth or membership has been checked. Add officer-only `explanation` and
+`details` through the shared projection, retaining `stored_message`, `detail`,
+`origin`, codes, grades, raw extraction and stored verdicts. Do not infer absent
+birth values, add extraction support, expand PASS, or turn uncertainty into FAIL.
+A strict evaluator requiring a `field` attribute or a different code remains
+unchanged; semantically sufficient review guidance does not require score-only
+contract edits. Regression: `test_review_cause_quality.py` (required CI).

@@ -40,6 +40,9 @@ class DocType(StrEnum):
     EXAM_TRANSCRIPT = "성적표"
 
     # --- 필수는 아니지만 오분류 탐지를 위해 분류기가 알아야 하는 라벨 ---
+    # Classification only: these titles never enter an accepted-slot list.
+    FAMILY_RELATION_CERTIFICATE = "가족관계증명서"
+    WITHHOLDING_RECEIPT = "원천징수영수증"
     RESIDENT_CERTIFICATE = "주민등록등본"
     BIZ_REG_CERT = "사업자등록증"
     # 도청 문제 제안서(취업지원패키지): 접수확인서는 결제영수증을 대신할 수 없다.

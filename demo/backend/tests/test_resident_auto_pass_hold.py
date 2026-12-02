@@ -164,8 +164,9 @@ def test_applicant_response_scope_is_unchanged(client, tmp_path):
     public = common.document_dict(_stored(response))
     assert "detail" not in str(public) and "D10" not in str(public) and "글자층" not in str(public)
     if hasattr(common, "REUPLOAD_CODES"):
-        # 두배적금 신청자 API: 확정 FAIL 재제출 코드만 싣는다(판정은 '업로드됨').
-        assert public["status"] == "UPLOADED" and public["findings"] == []
+        # Public original-check guidance never includes the internal D10 reason.
+        assert public["status"] == "REVIEW_REQUIRED" and public["findings"] == []
+        assert public["review_notices"][0]["code"] == "DOCUMENT_CHECK_REQUIRED"
     else:
         # youth 신청자 API: 판정과 일반 안내 문구만(코드·문구·안내·링크·등급), 담당자 근거는 싣지 않는다.
         assert public["status"] == "NEEDS_REVIEW"

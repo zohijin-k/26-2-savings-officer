@@ -698,8 +698,9 @@ def _check_document(
     # 2) 엔진 단건 검사 — 암호/화질/서명/발급일/입력일 대조/신뢰도.
     engine_doc = to_engine_document(req, ocr, declared_issue_date, file_format, req.date_basis)
     if (not ocr.is_encrypted and ocr.tier != "fixture" and requires_date(req, declared_issue_date)
-            and engine_doc.issue_date is None
-            and ocr.confidence >= engine_config.OCR_CONFIDENCE_THRESHOLD):
+            and engine_doc.issue_date is None):
+        # A missing policy date is a specific review task even when the whole
+        # read is uncertain. Absence cannot establish a date mismatch.
         findings.append(_finding(
             CODE_REQUIRED_FIELD_UNREADABLE,
             f"서류의 {DATE_FIELDS.get(req.date_basis, '기준 날짜')} 라벨과 날짜를 확인하지 못했습니다. 담당자가 원본을 확인합니다.",

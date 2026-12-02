@@ -1,5 +1,6 @@
 """Synthetic date provenance regressions; no real documents or network OCR."""
 from dataclasses import replace
+from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -240,10 +241,32 @@ def test_actual_upload_final_check_submit_and_officer_detail_dates(client, tmp_p
         assert saved.declared_issue_date.isoformat() == declared
         assert saved.stage1_status == expected
         assert saved.ocr_json['fields'].get('발급일') == printed
+        original_ocr = deepcopy(saved.ocr_json)
+        original_findings = deepcopy(saved.findings_json)
     readiness = client.get(f'/api/applications/{aid}/final-check')
     assert readiness.status_code == 200
     result = client.post(f'/api/applications/{aid}/submit')
-    # Officer's existing public projection excludes date findings; stored internal FAIL survives.
+    if expected == 'FAIL':
+        # The confirmed date mismatch is actionable applicant repair guidance.
+        # Reject real submission while preserving all stored/internal evidence.
+        assert upload['status'] == 'REUPLOAD_REQUIRED'
+        assert readiness.json()['can_submit'] is False, readiness.text
+        assert any(b['target'] == 'interview_1_confirmation' for b in readiness.json()['blockers'])
+        assert result.status_code == 400, result.text
+        with models.get_session() as session:
+            application = session.get(models.Application, aid)
+            saved = session.get(models.Document, upload['document_id'])
+            assert application.status == models.STATUS_DRAFT
+            assert saved.stage1_status == 'FAIL'
+            assert saved.declared_issue_date.isoformat() == declared
+            assert saved.ocr_json == original_ocr and saved.findings_json == original_findings
+            assert session.exec(select(models.Review).where(models.Review.application_id == aid)).first() is None
+        # Evaluate without persisting or fabricating a submitted application.
+        from demo.backend.api.review import _run_review
+        internal = _run_review(application)
+        assert internal.stage1_status == 'FAIL'
+        assert 'DECLARED_DATE_MISMATCH' in {r['code'] for r in internal.review_payload_json['reasons']}
+        return
     assert readiness.json()['can_submit'] is True, readiness.text
     assert result.status_code == 200, result.text
     detail = client.get(f'/api/officer/applications/{aid}')

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "official_development_repository": "https://github.com/zohijin-k/26-2-capstone",
-  "source_commit": "a3e3ead33d8e53eb216928015c21b3e57f56dd23",
+  "source_commit": "3da80b472c973cbec0fb73be5444bfe492c3c4b1",
   "source_path": "apps/savings-officer",
-  "source_git_tree": "4e4d4a08168997c81b234bb5125ca5d54f6c3d26",
-  "source_full_tree_sha256": "c72176a5f93351c60a2e4bc879c28a2254e0bb6a066c7c872038d19d047015a6",
-  "normalized_tree_sha256": "3442c4bac0432fa4d8aa170bd4f123f4aa518a9dd8dee04d59cc693fe89f53db",
+  "source_git_tree": "2c7d8261e797bb8451bfcd121f7a44678ecfe803",
+  "source_full_tree_sha256": "f6cf29ab6a7f1c6df2c12eb5f905fbe401fe0f150b02f2f4ba79dcbd2827ebec",
+  "normalized_tree_sha256": "e48ce12a0cbdb80ece7105f04fe818a9e70702317abf0410c4cd6aaa68ad1b5a",
   "normalization": "Exclude only root README.md for standalone navigation adaptation; all other tracked source files, modes and bytes must agree. Additional snapshot metadata and applicant CI are declared separately.",
   "compatibility_differences": {
     "modified": [
@@ -21,11 +21,13 @@
   "deployment_performed": false,
   "rights_status": "RIGHTS_REVIEW_PENDING",
   "delivery_status": "DELIVERY_PENDING",
-  "previous_sync_main": "58c4574d442b74fd75beafcf593e84f4f11a60fb",
-  "previous_source_commit": "3e1e5f8144bc2f8443dd57d0824a42c9e7b4b088",
+  "previous_sync_main": "d93ff2a96a0a1e0aef43e1b6c9f6f67b3cc7cadc",
+  "previous_source_commit": "a3e3ead33d8e53eb216928015c21b3e57f56dd23",
   "verified_preserve_branches": {
     "preserve/pre-final-sync-20261201": "d539e1523ec08b4fd19dfb7e03396a1ef78d2c96"
   },
   "sync_date_kst": "2026-12-02",
-  "sync_scope": "Only app changes since capstone 7f283c67 / PR58; previous preservation provenance retained"
+  "sync_scope": "Only app changes since capstone 7f283c67 / PR58; previous preservation provenance retained",
+  "normalized_git_blob_mode_digest": "ce96cb0c256df67fd20e5fd9ae682676dca79d884756ff58519a576022786c24",
+  "synchronized_at_utc": "2026-12-02T10:33:46Z"
 }

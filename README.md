@@ -1,5 +1,7 @@
 # 두배적금 담당자·공용 백엔드
 
+개발팀: **온잇(ON:IT)**.
+
 > `main`: 최종 동기화된 최신 검증 앱 소스. [`history`](https://github.com/zohijin-k/26-2-savings-officer/tree/history): 최종 동기화 전 코드·폴더·README 원형. 별도 검증한 비공개 Git bundle은 미병합 실험·기술 검증 이력 복원용이며, 기존 PR은 개발·검토·병합 및 기각 기록입니다. [공통 보존·복원 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/26-branch-history-preservation.md). 공식 전체 소스는 [capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다.
 
 > **검증된 최신 코드 스냅샷 (2026-12-02).** 공식 개발·전체 설치·인수인계 기준은 [26-2-capstone/main](https://github.com/zohijin-k/26-2-capstone)입니다. 이 저장소는 `apps/savings-officer`의 코드와 기존 분리 개발 이력을 함께 보존합니다. 출처 commit: [`3da80b472c97`](https://github.com/zohijin-k/26-2-capstone/tree/3da80b472c973cbec0fb73be5444bfe492c3c4b1/apps/savings-officer).
@@ -25,7 +27,7 @@
 
 ## 설치·실행
 
-검증 환경은 **CPython 3.14.6 / macOS 26.6.2 / arm64, Node 26.13.1 / npm 11.20.0**입니다. 최신 코드의 Python 3.12·Linux·Windows 전체 실행은 미검증입니다. 과거 WSL 결과를 최신 main의 보장으로 사용하지 않습니다. Node의 직접 TypeScript 시험은 22.18 이상이 필요하며, 여기서는 위 실측 버전을 기준으로 합니다.
+검증 환경은 **CPython 3.14.6 / macOS 26.6.2 / arm64, Node 26.13.1 / npm 11.20.0**입니다. Python 3.12·Windows 전체 실행은 미검증이며, Linux CI의 검증 범위는 아래 최신 결과로 구분합니다. 과거 WSL 결과를 최신 main의 보장으로 사용하지 않습니다. Node의 직접 TypeScript 시험은 22.18 이상이 필요하며, 여기서는 위 실측 버전을 기준으로 합니다.
 
 [`package-lock.json`](demo/frontend/package-lock.json)의 실제 잠금 버전은 React **19.3.0**, Vite **8.3.0**, TypeScript **6.0.3**, pdfjs-dist **5.7.284**입니다. Python 잠금은 FastAPI **0.162.2**, uvicorn **0.54.0**, SQLModel **0.0.44**, ONNX Runtime **1.31.1**, pytest **9.2.0** 등 55개 패키지를 포함합니다. [hash lock](demo/backend/locks/macos-arm64-py314.txt)과 [재현 범위](demo/backend/locks/README.md)를 확인하세요. 이 macOS 전용 lock을 다른 OS에 적용하거나 기존 requirements의 하한을 지원 보장으로 해석하지 않습니다. 프런트 package `0.0.0`·API 선언 `0.1.0`은 제품 릴리스 번호가 아닙니다.
 ```bash
@@ -59,6 +61,8 @@ npm run dev -- --port 5174 --strictPort
 신청자 저장소에서는 `demo/frontend`에서 `npm ci`, `npm run dev -- --port 5173 --strictPort`를 실행합니다. 같은 `localhost` 호스트명을 사용하세요. 담당자 화면은 <http://localhost:5174>, API 문서는 <http://localhost:8000/docs>입니다. 두 Vite 설정은 `/api`를 8000으로 프록시합니다. 새 개발 사본에서 합성 데이터만 사용하세요. 빈 DB는 빈 목록을 표시합니다. `?mock=1`은 합성 화면이며 실제 인증·DB 검증을 대신하지 않습니다.
 
 ## OCR·Document AI와 데이터 안전성
+
+주민등록초본은 실제 판독 경로에서 자동 PASS를 보류하며(D10), 비초본 PDF도 글자층이 있거나 출처를 확인할 수 없으면 자동 PASS를 보류합니다(D10-b). 판독값·규칙 판정과 담당자 최종 판단을 구분합니다. [현재 안전장치와 적용 범위](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/04-safety-and-invariants.md)를 확인하세요.
 
 일반 문서의 구현 체인은 **fixture → 조건부 JBAI → LocalOcr → PDF text → 상용 스텁**입니다. [`demo/backend/ocr/`](demo/backend/ocr/__init__.py)가 순서를 정하고, [`engine_v2/`](engine_v2/README.md)가 OCR·분류·문서별 필드 추출, `engine/`과 백엔드 규칙이 자격·제출 판정을 담당합니다. Document AI의 필드·좌표·신뢰도 추출과 규칙 판정, 담당자 최종 판단은 구분합니다. Upstage 계층은 실제 연동 완료가 아닌 스텁입니다.
 
@@ -105,13 +109,15 @@ subprocess.run(['node', '--test', *files], check=True)
 NODE_TESTS
 ```
 
-**현재 기준(코드 `bc7c192` — main의 글자층 화면 일치 확인 병합 시점, 2026-11-30 측정. 그 뒤 main 변경은 문서·CI뿐):** 전체 pytest **5,663 passed / 5 skipped / 0 failed**(own 모델 설치, 합성 글꼴 없음 → 글꼴 시험 3건 skip, 저장소별 해당 없음 2건 skip). CI 필수 목록(`.github/ci/backend.py`)과 로컬 재현 명령은 [CI 안내](.github/ci/README.md), 전체 검증 절차는 [인수인계 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/06-run-and-verify.md)를 봅니다. 아래 Phase 8 수치는 11-23 기록입니다.
+**과거 기준(코드 `bc7c192` — 글자층 화면 일치 확인 병합 시점, 2026-11-30 측정):** 전체 pytest **5,663 passed / 5 skipped / 0 failed**(own 모델 설치, 합성 글꼴 없음 → 글꼴 시험 3건 skip, 저장소별 해당 없음 2건 skip). CI 필수 목록(`.github/ci/backend.py`)과 로컬 재현 명령은 [CI 안내](.github/ci/README.md), 전체 검증 절차는 [인수인계 안내](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/06-run-and-verify.md)를 봅니다. 아래 Phase 8 수치는 11-23 기록입니다.
 
 Phase 8 기술 PR [#43](https://github.com/zohijin-k/26-2-savings-officer/pull/43)·[#44](https://github.com/zohijin-k/26-2-savings-officer/pull/44)의 기존 검증은 Python **5,124**, 프런트 **70**개 통과(실패·오류·skip 0)입니다. 코드 main에서 접근 제어·신청자 제출 투영·bulk revision 핵심 **171**개를 추가 확인했습니다. 전체 결과는 검증 HEAD와 코드 main의 실행 코드·테스트 동일성으로 연결한 과거 결과이며 README 수정에서 전체 시험을 새로 실행했다는 뜻이 아닙니다. GitHub Actions의 event/pr-head/latest-main backend/frontend 검증과 로컬 전체 suite는 범위가 다릅니다. 기존 bundle·deprecation 경고는 지원 승인으로 바꾸지 않습니다.
 
+**최신 동기화·검증 기준(2026-12-02):** 이 저장소의 동기화 main [`b02d44af5b78`](https://github.com/zohijin-k/26-2-savings-officer/commit/b02d44af5b78d7afad6d44ac336778a89ee1932f)은 공식 capstone의 `apps/savings-officer`와 코드가 같은 스냅샷입니다(출처·예외는 [MONOREPO_SNAPSHOT.json](MONOREPO_SNAPSHOT.json)). 11-30 이후에는 D10-b 안전장치, 신청·담당자 흐름, 제출 오류 안내와 Document AI 원인·검토 사유의 코드·시험 변경도 반영됐습니다. 이 main의 [Review safety CI](https://github.com/zohijin-k/26-2-savings-officer/actions/runs/46875992965)는 event/pr-head/latest-main의 백엔드·프런트 6개 작업을 통과했고, 각 백엔드 필수 시험은 **1,313 passed / 2 skipped**입니다. 같은 앱 코드의 [capstone 전체 회귀 CI](https://github.com/zohijin-k/26-2-capstone/actions/runs/46875939230)는 Linux·Python 3.14에서 **5,914 passed / 4 skipped**입니다. 이 수치는 위 과거 로컬·Phase 8 결과와 환경·범위가 다릅니다. 이후 감사·평가와 한계는 [handoff 색인](https://github.com/zohijin-k/26-2-capstone/blob/main/handoff/README.md)에서 확인합니다.
+
 ## 버전과 release-manifest
 
-README 정리 직전 확인한 최신 코드 main은 [`006f151b67801340bc50302ec2d66dd900024b0b`](https://github.com/zohijin-k/26-2-savings-officer/commit/006f151b67801340bc50302ec2d66dd900024b0b)입니다. 문서 전용 병합 이후의 현재 main SHA는 [GitHub main 조회](https://api.github.com/repos/zohijin-k/26-2-savings-officer/commits/main) 또는 아래 명령으로 확인합니다. 문서 커밋 SHA와 코드 검증 기준 SHA를 혼동하지 않습니다.
+이전 README 정리 당시의 과거 코드 main은 [`006f151b67801340bc50302ec2d66dd900024b0b`](https://github.com/zohijin-k/26-2-savings-officer/commit/006f151b67801340bc50302ec2d66dd900024b0b)입니다. 현재 main SHA는 [GitHub main 조회](https://api.github.com/repos/zohijin-k/26-2-savings-officer/commits/main) 또는 아래 명령으로 확인합니다. 문서 커밋 SHA와 코드 검증 기준 SHA를 혼동하지 않습니다.
 
 ```bash
 git rev-parse HEAD
